@@ -1,0 +1,8 @@
+{
+  "name": "ChronoFlow",
+  "description": "Precision hierarchical work and time tracker with live second-by-second timers, recursive folders, task state workflows, and real-time roll-up analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
