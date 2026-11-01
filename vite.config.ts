@@ -11,7 +11,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['app_icon.jpg'],
+        includeAssets: ['app_icon.jpg', 'icon.svg'],
         manifest: {
           id: '/',
           name: 'Through — Goal & Time Tracker',
@@ -28,6 +28,12 @@ export default defineConfig(() => {
               sizes: '512x512',
               type: 'image/jpeg',
               purpose: 'any maskable',
+            },
+            {
+              src: '/icon.svg',
+              sizes: '512x512',
+              type: 'image/svg+xml',
+              purpose: 'any',
             },
           ],
         },

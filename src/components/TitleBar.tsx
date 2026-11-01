@@ -11,6 +11,7 @@ import {
 import { useWorkspace } from '../context/WorkspaceContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { formatStopwatch, computeTaskTimeSpent } from '../utils/time';
+import appIcon from '../assets/images/inner_arrow_icon_1793550574120.jpg';
 
 interface TitleBarProps {
   onOpenDataModal: (mode: 'export' | 'import') => void;
@@ -48,10 +49,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenDataModal }) => {
       <div className="flex items-center gap-2.5">
         <div className="flex items-center gap-2">
           <img
-            src="/src/assets/images/inner_arrow_icon_1793550574120.jpg"
+            src={appIcon || '/app_icon.jpg'}
             alt="Through App Icon"
             className="w-7 h-7 rounded-lg object-cover shadow-sm border border-slate-700/60"
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).src = '/app_icon.jpg';
+            }}
           />
           <span className="font-bold text-slate-100 tracking-tight text-sm">Through</span>
         </div>
