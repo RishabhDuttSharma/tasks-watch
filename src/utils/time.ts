@@ -77,8 +77,10 @@ export function formatStopwatch(totalSeconds: number): string {
 }
 
 /**
- * Formats time at the TASK level with seconds included:
- * "00h 00m 00s" (0hrs, 0mins, 0secs are NOT omitted).
+ * Formats time at the TASK level with seconds included, without leading zero noise:
+ * - 0h 0m 45s -> "45s"
+ * - 0h 12m 57s -> "12m 57s"
+ * - 1h 3m 5s   -> "1h 3m 5s"
  */
 export function formatTaskDuration(totalSeconds: number): string {
   const safeSec = Math.max(0, Math.floor(totalSeconds));
@@ -86,41 +88,45 @@ export function formatTaskDuration(totalSeconds: number): string {
   const minutes = Math.floor((safeSec % 3600) / 60);
   const seconds = safeSec % 60;
 
-  const hh = String(hours).padStart(2, '0');
-  const mm = String(minutes).padStart(2, '0');
-  const ss = String(seconds).padStart(2, '0');
-
-  return `${hh}h ${mm}m ${ss}s`;
+  if (hours === 0 && minutes === 0) {
+    return `${seconds}s`;
+  }
+  if (hours === 0) {
+    return `${minutes}m ${seconds}s`;
+  }
+  return `${hours}h ${minutes}m ${seconds}s`;
 }
 
 /**
- * Formats time at the CONTAINER level without seconds (noise reduction):
- * "00h 00m" (0hrs and 0mins are NOT omitted).
- */
-export function formatContainerDuration(totalSeconds: number): string {
-  const safeSec = Math.max(0, Math.floor(totalSeconds));
-  const hours = Math.floor(safeSec / 3600);
-  const minutes = Math.floor((safeSec % 3600) / 60);
-
-  const hh = String(hours).padStart(2, '0');
-  const mm = String(minutes).padStart(2, '0');
-
-  return `${hh}h ${mm}m`;
-}
-
-/**
- * Formats total minutes for container allocated time:
- * "00h 00m" (0hrs and 0mins are NOT omitted).
+ * Formats total minutes into clean duration without leading zeros:
+ * - 4 hours 3 mins  -> "4h 3m"
+ * - 2 hours 45 mins -> "2h 45m"
+ * - 11 hours 9 mins -> "11h 9m"
+ * - 10 mins         -> "10m"
+ * - 1 hour 0 mins   -> "1h 0m"
+ * - 0 mins          -> "0m"
  */
 export function formatMinutes(totalMinutes: number): string {
   const safeMin = Math.max(0, Math.floor(totalMinutes));
   const hours = Math.floor(safeMin / 60);
   const minutes = safeMin % 60;
 
-  const hh = String(hours).padStart(2, '0');
-  const mm = String(minutes).padStart(2, '0');
+  if (hours === 0) {
+    return `${minutes}m`;
+  }
+  return `${hours}h ${minutes}m`;
+}
 
-  return `${hh}h ${mm}m`;
+/**
+ * Formats time at the CONTAINER level without seconds (noise reduction):
+ * Uses the same zero-noise format as formatMinutes:
+ * - 0 hours -> "${minutes}m" (e.g. "35m", "0m")
+ * - >0 hours -> "${hours}h ${minutes}m" (e.g. "2h 45m", "1h 0m", "4h 3m")
+ */
+export function formatContainerDuration(totalSeconds: number): string {
+  const safeSec = Math.max(0, Math.floor(totalSeconds));
+  const totalMinutes = Math.floor(safeSec / 60);
+  return formatMinutes(totalMinutes);
 }
 
 /**

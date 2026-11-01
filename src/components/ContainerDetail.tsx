@@ -344,7 +344,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
           </div>
         </div>
 
-        {/* Total Delay Indicator: 00h 00m */}
+        {/* Total Delay Indicator: e.g. 0m or +15m or +1h 10m */}
         <div
           className={`border rounded-xl p-4 space-y-2 ${
             isDelayed
@@ -363,7 +363,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
               isDelayed ? 'text-red-400' : 'text-emerald-400'
             }`}
           >
-            {isDelayed ? `+${formatContainerDuration(metrics.totalDelaySeconds)}` : '00h 00m'}
+            {isDelayed ? `+${formatContainerDuration(metrics.totalDelaySeconds)}` : '0m'}
           </div>
           <div className="text-xs opacity-80">
             {isDelayed ? 'Spent time exceeds allocation' : 'On or ahead of schedule'}
