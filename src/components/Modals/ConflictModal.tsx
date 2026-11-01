@@ -33,10 +33,10 @@ export const ConflictModal: React.FC = () => {
 
           <div className="space-y-1">
             <h3 className="text-base font-bold text-slate-100">
-              Active Task Conflict
+              Active Action Conflict
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Only one task can be in progress at a time. Another task is already clocking active seconds.
+              Only one action can be in progress at a time. Another action is already clocking active seconds.
             </p>
           </div>
         </div>
@@ -72,16 +72,16 @@ export const ConflictModal: React.FC = () => {
             className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition shadow-md shadow-blue-600/30"
           >
             <Pause className="w-4 h-4" />
-            <span>Pause "{currentTask.title.slice(0, 20)}..." &amp; Start This Task</span>
+            <span>Pause "{currentTask.title.slice(0, 20)}..." &amp; Start This Action</span>
           </button>
 
-          {/* Option B: Go to previous task */}
+          {/* Option B: Go to previous action */}
           <button
             onClick={handleGoToPrevious}
             className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs border border-slate-700 transition"
           >
             <ArrowRight className="w-4 h-4" />
-            <span>Go to Active Task</span>
+            <span>Go to Active Action</span>
           </button>
 
           {/* Cancel */}

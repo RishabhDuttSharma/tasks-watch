@@ -158,7 +158,7 @@ export const ContainerNode: React.FC<ContainerNodeProps> = ({ container, depth }
                   restoreContainer(container.id);
                 }}
                 className="p-1 rounded hover:bg-emerald-500/20 text-emerald-400 transition"
-                title="Restore folder & children"
+                title="Restore goal & milestones"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -168,7 +168,7 @@ export const ContainerNode: React.FC<ContainerNodeProps> = ({ container, depth }
                   permanentDeleteContainer(container.id);
                 }}
                 className="p-1 rounded hover:bg-red-500/20 text-red-400 transition"
-                title="Permanently remove folder"
+                title="Permanently remove goal"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -190,38 +190,38 @@ export const ContainerNode: React.FC<ContainerNodeProps> = ({ container, depth }
 
               {/* Inline Hover Action Buttons (Zero-Dialog Instant Creation) */}
               <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5">
-                {/* 1. Instant Add Sub-Folder */}
+                {/* 1. Instant Add Sub-Goal */}
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    createContainer(container.id, 'New Folder');
+                    createContainer(container.id, 'New Sub-Goal');
                   }}
                   className="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-blue-300 transition"
-                  title="Add sub-folder inside here"
+                  title="Add sub-goal inside here"
                 >
                   <FolderPlus className="w-3.5 h-3.5" />
                 </button>
 
-                {/* 2. Instant Add Task (Starts in Draft) */}
+                {/* 2. Instant Add Action (Starts in Draft) */}
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    createTask(container.id, 'New Task');
+                    createTask(container.id, 'New Action');
                   }}
                   className="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-blue-300 transition"
-                  title="Add task inside here (starts in Draft)"
+                  title="Add action inside here (starts in Draft)"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
 
-                {/* 3. Soft-Delete Folder */}
+                {/* 3. Soft-Delete Goal */}
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     softDeleteContainer(container.id);
                   }}
                   className="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition"
-                  title="Delete folder (soft-delete)"
+                  title="Delete goal (soft-delete)"
                 >
                   <Trash2 className="w-3 h-3" />
                 </button>
@@ -346,14 +346,14 @@ export const TaskNode: React.FC<TaskNodeProps> = ({ task, depth }) => {
             <span className="text-[10px] text-red-400/80 font-mono uppercase bg-red-950/40 px-1 rounded border border-red-900/40">
               Deleted
             </span>
-            {/* Restore task to READY state */}
+            {/* Restore action to READY state */}
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 restoreTask(task.id);
               }}
               className="p-1 rounded hover:bg-emerald-500/20 text-emerald-400 transition"
-              title="Restore task (resets to Ready state)"
+              title="Restore action (resets to Ready state)"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -364,7 +364,7 @@ export const TaskNode: React.FC<TaskNodeProps> = ({ task, depth }) => {
                 permanentDeleteTask(task.id);
               }}
               className="p-1 rounded hover:bg-red-500/20 text-red-400 transition"
-              title="Permanently remove task"
+              title="Permanently remove action"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -399,7 +399,7 @@ export const TaskNode: React.FC<TaskNodeProps> = ({ task, depth }) => {
                 }
               }}
               className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition"
-              title={task.state === 'Draft' ? 'Delete draft permanently' : 'Delete task (soft-delete)'}
+              title={task.state === 'Draft' ? 'Delete draft permanently' : 'Delete action (soft-delete)'}
             >
               <Trash2 className="w-3 h-3" />
             </button>

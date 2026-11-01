@@ -200,7 +200,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
               <textarea
                 value={editedDesc}
                 onChange={(e) => setEditedDesc(e.target.value)}
-                placeholder="Folder description or milestone objectives..."
+                placeholder="Goal description or milestone objectives..."
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-300 focus:outline-hidden focus:border-blue-500/50"
                 rows={2}
               />
@@ -218,7 +218,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
                 </span>
                 <span className="text-slate-500">•</span>
                 <span className="text-slate-300">
-                  This folder is deleted and present in the trash.
+                  This goal is deleted and present in the trash.
                 </span>
               </div>
             ) : (
@@ -246,7 +246,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
                 <button
                   onClick={() => restoreContainer(container.id)}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition text-xs shadow-xs"
-                  title="Restore folder & children"
+                  title="Restore goal & milestones"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Restore</span>
@@ -254,7 +254,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
                 <button
                   onClick={() => permanentDeleteContainer(container.id)}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-medium transition text-xs shadow-xs"
-                  title="Permanently remove folder from workspace"
+                  title="Permanently remove goal from workspace"
                 >
                   <X className="w-3.5 h-3.5" />
                   <span>Delete Permanently</span>
@@ -262,23 +262,23 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
               </>
             ) : (
               <>
-                {/* Pause All Running Tasks Button */}
+                {/* Pause All Running Actions Button */}
                 {metrics.inProgressTasks > 0 && (
                   <button
                     onClick={() => setPauseContainerConfirm(container)}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-medium transition"
-                    title="Pause all running tasks in this folder"
+                    title="Pause all running actions in this goal"
                   >
                     <Pause className="w-3.5 h-3.5" />
                     <span>Pause All ({metrics.inProgressTasks})</span>
                   </button>
                 )}
 
-                {/* Soft Delete Folder */}
+                {/* Soft Delete Goal */}
                 <button
                   onClick={() => softDeleteContainer(container.id)}
                   className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-800 transition text-xs"
-                  title="Delete Folder (soft-delete)"
+                  title="Delete Goal (soft-delete)"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Delete</span>
@@ -291,10 +291,10 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
 
       {/* 2. Key Rollup Metrics Grid (00h 00m formatting - NO seconds noise on container level) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Tasks & Completion */}
+        {/* Total Actions & Completion */}
         <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-4 space-y-2">
           <div className="flex items-center justify-between text-slate-400 text-xs">
-            <span className="font-medium">Total Tasks</span>
+            <span className="font-medium">Total Actions</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="flex items-baseline gap-2">
@@ -323,7 +323,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
             {formatMinutes(metrics.totalAllocatedMinutes)}
           </div>
           <div className="text-xs text-slate-400">
-            Sum of all estimated task durations
+            Sum of all estimated action durations
           </div>
         </div>
 
@@ -371,12 +371,12 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
         </div>
       </div>
 
-      {/* 3. Sub-Folders Showcase & Inline Quick-Add */}
+      {/* 3. Sub-Goals Showcase & Inline Quick-Add */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
             <Layers className="w-4 h-4 text-blue-400" />
-            <span>Sub-Folders ({childContainers.length})</span>
+            <span>Sub-Goals ({childContainers.length})</span>
           </h2>
 
           {!showAddFolderInput ? (
@@ -385,12 +385,12 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
               className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 font-medium"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>New Sub-Folder</span>
+              <span>New Sub-Goal</span>
             </button>
           ) : null}
         </div>
 
-        {/* Inline Quick Add Sub-Folder Row (Zero Dialogs!) */}
+        {/* Inline Quick Add Sub-Goal Row (Zero Dialogs!) */}
         {showAddFolderInput && (
           <form
             onSubmit={handleQuickAddFolder}
@@ -401,7 +401,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
               type="text"
               value={quickFolderTitle}
               onChange={(e) => setQuickFolderTitle(e.target.value)}
-              placeholder="Sub-folder name... (press Enter to create)"
+              placeholder="Sub-goal name... (press Enter to create)"
               className="bg-transparent flex-1 text-slate-100 focus:outline-hidden text-xs"
               autoFocus
             />
@@ -410,7 +410,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
               disabled={!quickFolderTitle.trim()}
               className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-medium transition"
             >
-              Add Folder
+              Add Sub-Goal
             </button>
             <button
               type="button"
@@ -491,16 +491,16 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
         )}
       </div>
 
-      {/* 4. Tasks Table & Inline Quick-Entry Row (Single Place to Create!) */}
+      {/* 4. Actions Table & Inline Quick-Entry Row (Single Place to Create!) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
             <Clock className="w-4 h-4 text-blue-400" />
-            <span>Tasks ({directTasks.length})</span>
+            <span>Actions ({directTasks.length})</span>
           </h2>
         </div>
 
-        {/* INLINE QUICK TASK ADD ROW: No dialogs! Type title and hit Enter (Created in DRAFT) */}
+        {/* INLINE QUICK ACTION ADD ROW: No dialogs! Type title and hit Enter (Created in DRAFT) */}
         <form
           onSubmit={handleQuickAddTask}
           className="flex flex-wrap items-center gap-2.5 p-3 bg-slate-950/80 border border-slate-800 rounded-xl text-xs"
@@ -511,7 +511,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
               type="text"
               value={quickTaskTitle}
               onChange={(e) => setQuickTaskTitle(e.target.value)}
-              placeholder="Add task title in Draft... (press Enter)"
+              placeholder="Add action title in Draft... (press Enter)"
               className="bg-transparent flex-1 text-slate-100 placeholder:text-slate-500 focus:outline-hidden text-xs"
             />
           </div>
@@ -548,16 +548,16 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
             disabled={!quickTaskTitle.trim()}
             className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:pointer-events-none text-white font-medium transition"
           >
-            Create Task
+            Create Action
           </button>
         </form>
 
         {directTasks.length === 0 ? (
           <div className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-8 text-center space-y-2">
             <Clock className="w-8 h-8 text-slate-600 mx-auto" />
-            <div className="text-sm font-medium text-slate-300">No tasks in this folder yet</div>
+            <div className="text-sm font-medium text-slate-300">No actions in this goal yet</div>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              Type in the box above to immediately add your first task in Draft.
+              Type in the box above to immediately add your first action in Draft.
             </p>
           </div>
         ) : (

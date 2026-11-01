@@ -30,10 +30,10 @@ export const PauseCascadeModal: React.FC = () => {
 
           <div className="space-y-1">
             <h3 className="text-base font-bold text-slate-100">
-              Pause All Active Tasks?
+              Pause All Active Actions?
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Pausing folder <span className="font-semibold text-slate-100 font-mono">"{pauseContainerConfirm.title}"</span> will cause all active running tasks ({runningTasks.length}) inside this folder and any sub-folders to move into the <span className="text-amber-400 font-semibold">Paused</span> state.
+              Pausing goal <span className="font-semibold text-slate-100 font-mono">"{pauseContainerConfirm.title}"</span> will cause all active running actions ({runningTasks.length}) inside this goal and any sub-goals to move into the <span className="text-amber-400 font-semibold">Paused</span> state.
             </p>
           </div>
         </div>
@@ -41,7 +41,7 @@ export const PauseCascadeModal: React.FC = () => {
         {/* Affected running tasks list preview */}
         {runningTasks.length > 0 && (
           <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5 text-xs max-h-36 overflow-y-auto">
-            <div className="text-[11px] text-slate-400 font-medium">Affected Tasks to be paused:</div>
+            <div className="text-[11px] text-slate-400 font-medium">Affected Actions to be paused:</div>
             {runningTasks.map((t) => (
               <div key={t.id} className="text-slate-200 flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
@@ -62,7 +62,7 @@ export const PauseCascadeModal: React.FC = () => {
             onClick={handleConfirm}
             className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition shadow-md shadow-amber-500/20"
           >
-            OK, Pause Tasks
+            OK, Pause Actions
           </button>
         </div>
       </div>

@@ -148,14 +148,14 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                 type="text"
                 value={editedTitle}
                 onChange={(e) => setEditedTitle(e.target.value)}
-                placeholder="Task title..."
+                placeholder="Action title..."
                 className="w-full bg-slate-950 border border-blue-500 rounded-lg px-3 py-2 text-xl font-bold text-slate-100 focus:outline-hidden"
                 autoFocus
               />
               <textarea
                 value={editedDesc}
                 onChange={(e) => setEditedDesc(e.target.value)}
-                placeholder="Task details and expectations..."
+                placeholder="Action details and expectations..."
                 rows={2}
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-300 focus:outline-hidden"
               />
@@ -200,7 +200,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                     <button
                       onClick={() => setIsEditingHeader(true)}
                       className="p-1 rounded text-slate-500 hover:text-slate-300 transition shrink-0"
-                      title="Edit task title and description"
+                      title="Edit action title and description"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
@@ -225,7 +225,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                     </span>
                     <span className="text-slate-500">•</span>
                     <span className="text-slate-300">
-                      This task is deleted and present in the trash.
+                      This action is deleted and present in the trash.
                     </span>
                   </div>
                 )}
@@ -237,7 +237,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                   <button
                     onClick={() => restoreTask(task.id)}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition text-xs shadow-xs"
-                    title="Restore task (→ Ready)"
+                    title="Restore action (→ Ready)"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Restore</span>
@@ -245,7 +245,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                   <button
                     onClick={() => permanentDeleteTask(task.id)}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-medium transition text-xs shadow-xs"
-                    title="Permanently remove task from workspace"
+                    title="Permanently remove action from workspace"
                   >
                     <X className="w-3.5 h-3.5" />
                     <span>Delete Permanently</span>
@@ -261,7 +261,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                     }
                   }}
                   className="p-2 rounded-lg bg-slate-800/80 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-800 transition shrink-0"
-                  title={task.state === 'Draft' ? 'Delete draft permanently' : 'Delete task (soft-delete)'}
+                  title={task.state === 'Draft' ? 'Delete draft permanently' : 'Delete action (soft-delete)'}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -373,7 +373,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
               )}
               {task.state === 'Completed' && (
                 <span className="text-emerald-400/90 font-medium">
-                  Task successfully completed
+                  Action successfully completed
                 </span>
               )}
             </div>
@@ -387,10 +387,10 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-blue-300 font-semibold text-sm">
               <Sparkles className="w-4 h-4 text-blue-400" />
-              <span>Draft Task Configuration</span>
+              <span>Draft Action Configuration</span>
             </div>
             <p className="text-xs text-slate-300">
-              Set the estimated time and task requirements, then mark ready for work.
+              Set the estimated time and action requirements, then mark ready for work.
             </p>
           </div>
 
@@ -487,14 +487,14 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                 </>
               )}
 
-              {/* Completed Actions: Re-open Task -> Ready */}
+              {/* Completed Actions: Re-open Action -> Ready */}
               {task.state === 'Completed' && (
                 <button
                   onClick={() => setTaskState(task.id, 'Ready')}
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  <span>Re-open Task</span>
+                  <span>Re-open Action</span>
                 </button>
               )}
             </div>
@@ -613,7 +613,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
           )}
 
           <p className="text-[11px] text-slate-400 leading-normal">
-            Allocated time reflects across parent folders and sets the benchmark for delay detection.
+            Allocated time reflects across parent goals and sets the benchmark for delay detection.
           </p>
         </div>
 

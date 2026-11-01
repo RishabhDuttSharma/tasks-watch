@@ -63,14 +63,14 @@ export const Sidebar: React.FC = () => {
             <span>Trash {totalDeleted > 0 && `(${totalDeleted})`}</span>
           </button>
 
-          {/* Instant Add Top-Level Folder (Zero Dialogs!) */}
+          {/* Instant Add Top-Level Goal (Zero Dialogs!) */}
           <button
-            onClick={() => createContainer(null, 'New Folder')}
+            onClick={() => createContainer(null, 'New Goal')}
             className="flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-medium shadow-xs transition"
-            title="Create new top-level folder"
+            title="Create new top-level goal"
           >
             <FolderPlus className="w-3.5 h-3.5" />
-            <span>Folder</span>
+            <span>Goal</span>
           </button>
         </div>
       </div>
@@ -80,15 +80,15 @@ export const Sidebar: React.FC = () => {
         {topLevelContainers.length === 0 ? (
           <div className="p-6 text-center text-slate-500 text-xs space-y-3">
             <Folder className="w-8 h-8 text-slate-700 mx-auto" />
-            <p className="text-slate-400 font-medium">No top-level folders yet</p>
+            <p className="text-slate-400 font-medium">No top-level goals yet</p>
             <p className="text-[11px] text-slate-500">
-              Click "+ Folder" above to create your first top-level folder.
+              Click "+ Goal" above to create your first top-level goal.
             </p>
             <button
-              onClick={() => createContainer(null, 'My First Project')}
+              onClick={() => createContainer(null, 'My First Goal')}
               className="px-3 py-1.5 rounded-lg bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 border border-blue-500/30 text-xs transition"
             >
-              + Create Project Folder
+              + Create Goal
             </button>
           </div>
         ) : (
@@ -116,7 +116,7 @@ export const Sidebar: React.FC = () => {
         </div>
 
         <div className="flex items-center justify-between mt-2 text-[10px] text-slate-400">
-          <span>{Object.values(containers).filter((c) => !c.isDeleted).length} Folders</span>
+          <span>{Object.values(containers).filter((c) => !c.isDeleted).length} Goals</span>
           <span>·</span>
           <span>{inProgressTasks} Active</span>
           <span>·</span>

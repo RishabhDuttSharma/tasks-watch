@@ -27,17 +27,17 @@ export const DetailPane: React.FC = () => {
         <Layers className="w-6 h-6" />
       </div>
       <div className="space-y-1">
-        <h3 className="text-sm font-semibold text-slate-200">No Folder Selected</h3>
+        <h3 className="text-sm font-semibold text-slate-200">No Goal Selected</h3>
         <p className="text-slate-400 max-w-xs">
-          Select a folder from the explorer or create a new one to begin tracking work.
+          Select a goal from the explorer or create a new one to begin tracking work.
         </p>
       </div>
       <button
-        onClick={() => createContainer(null, 'New Project')}
+        onClick={() => createContainer(null, 'New Goal')}
         className="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-md shadow-blue-600/30 transition"
       >
         <FolderPlus className="w-4 h-4" />
-        <span>Create Top-Level Folder</span>
+        <span>Create Top-Level Goal</span>
       </button>
     </div>
   );

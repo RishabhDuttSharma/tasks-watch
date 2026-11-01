@@ -1,14 +1,8 @@
 import React from 'react';
 import {
-  Folder,
-  CheckCircle2,
-  Play,
-  Pause,
   Sun,
-  Moon,
   Download,
   Upload,
-  RotateCcw,
   Search,
   DownloadCloud,
   ChevronRight,
@@ -30,34 +24,33 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenDataModal }) => {
     activeTaskId,
     tasks,
     now,
-    theme,
-    toggleTheme,
-    resetWorkspace,
     searchQuery,
     setSearchQuery,
   } = useWorkspace();
 
   const { isInstallable, install, isInstalled } = usePWAInstall();
+  const [showThemeToast, setShowThemeToast] = React.useState(false);
+
+  const handleThemeClick = () => {
+    setShowThemeToast(true);
+    setTimeout(() => {
+      setShowThemeToast(false);
+    }, 3200);
+  };
 
   const crumbs = selectedId ? getBreadcrumbs(selectedId) : [];
   const activeTask = activeTaskId ? tasks[activeTaskId] : null;
   const activeSeconds = activeTask ? computeTaskTimeSpent(activeTask, now) : 0;
 
   return (
-    <header className="h-13 bg-slate-900 border-b border-slate-800 flex items-center justify-between px-4 select-none shrink-0 text-xs">
-      {/* Zone 1: Window Controls + Brand */}
-      <div className="flex items-center gap-4">
-        {/* macOS Traffic Lights */}
+    <header className="relative h-13 bg-slate-900 border-b border-slate-800 flex items-center justify-between px-4 select-none shrink-0 text-xs">
+      {/* Zone 1: Brand */}
+      <div className="flex items-center gap-2.5">
         <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-[#FF5F56] border border-[#E0443E]/50 shadow-xs" />
-          <div className="w-3 h-3 rounded-full bg-[#FFBD2E] border border-[#DEA123]/50 shadow-xs" />
-          <div className="w-3 h-3 rounded-full bg-[#27C93F] border border-[#1AAB29]/50 shadow-xs" />
-        </div>
-
-        {/* Brand Lockup */}
-        <div className="flex items-center gap-2 pl-2 border-l border-slate-800">
-          <Clock className="w-4 h-4 text-blue-500" />
-          <span className="font-semibold text-slate-100 tracking-tight text-sm">ChronoFlow</span>
+          <div className="w-7 h-7 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
+            <Clock className="w-4 h-4" />
+          </div>
+          <span className="font-bold text-slate-100 tracking-tight text-sm">Through</span>
         </div>
       </div>
 
@@ -108,7 +101,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenDataModal }) => {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter tasks..."
+            placeholder="Filter actions..."
             className="w-full bg-slate-950/80 border border-slate-800 rounded-md pl-8 pr-2 py-1 text-xs text-slate-200 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-500 transition"
           />
           {searchQuery && (
@@ -126,7 +119,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenDataModal }) => {
           <button
             onClick={install}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-xs transition"
-            title="Install ChronoFlow as desktop app"
+            title="Install Through as desktop app"
           >
             <DownloadCloud className="w-3.5 h-3.5" />
             <span>Install App</span>
@@ -150,27 +143,28 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenDataModal }) => {
           <Upload className="w-3.5 h-3.5" />
         </button>
 
-        {/* Reset Sample Data */}
-        <button
-          onClick={() => {
-            if (window.confirm('Reset workspace to fresh sample data? All changes will be replaced.')) {
-              resetWorkspace();
-            }
-          }}
-          className="p-1.5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-          title="Reload Sample Data"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-        </button>
+        {/* Theme Toggle (shows coming soon feedback) */}
+        <div className="relative">
+          <button
+            onClick={handleThemeClick}
+            className="p-1.5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
+            title="Theme Toggle"
+          >
+            <Sun className="w-3.5 h-3.5" />
+          </button>
 
-        {/* Theme Toggle */}
-        <button
-          onClick={toggleTheme}
-          className="p-1.5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-        >
-          {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-        </button>
+          {showThemeToast && (
+            <div className="absolute right-0 top-full mt-2 w-64 p-2.5 bg-slate-950 border border-slate-700/80 rounded-xl shadow-xl z-50 text-[11px] text-slate-200 animate-in fade-in slide-in-from-top-1 duration-150">
+              <div className="flex items-center gap-1.5 font-semibold text-amber-400 mb-0.5">
+                <Sun className="w-3.5 h-3.5" />
+                <span>Light Mode Coming Soon</span>
+              </div>
+              <p className="text-slate-400 text-[10px] leading-tight">
+                Through is currently optimized for deep dark-mode focus.
+              </p>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
