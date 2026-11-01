@@ -36,6 +36,7 @@ export interface ContainerEntity {
   parentId: string | null;  // null for Top-Level Containers
   title: string;
   description: string;
+  isDraft?: boolean;         // Creation / draft state
   isDeleted?: boolean;       // Soft-deleted status (strikethrough)
   deletedAt?: string;
   createdAt: string;

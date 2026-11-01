@@ -65,7 +65,7 @@ export const Sidebar: React.FC = () => {
 
           {/* Instant Add Top-Level Goal (Zero Dialogs!) */}
           <button
-            onClick={() => createContainer(null, 'New Goal')}
+            onClick={() => createContainer(null, '')}
             className="flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-medium shadow-xs transition"
             title="Create new top-level goal"
           >
@@ -85,7 +85,7 @@ export const Sidebar: React.FC = () => {
               Click "+ Goal" above to create your first top-level goal.
             </p>
             <button
-              onClick={() => createContainer(null, 'My First Goal')}
+              onClick={() => createContainer(null, '')}
               className="px-3 py-1.5 rounded-lg bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 border border-blue-500/30 text-xs transition"
             >
               + Create Goal

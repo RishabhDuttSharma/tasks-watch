@@ -8,17 +8,17 @@ export const DetailPane: React.FC = () => {
   const { selectedId, containers, tasks, createContainer } = useWorkspace();
 
   if (selectedId && tasks[selectedId]) {
-    return <TaskDetail task={tasks[selectedId]} />;
+    return <TaskDetail key={tasks[selectedId].id} task={tasks[selectedId]} />;
   }
 
   if (selectedId && containers[selectedId]) {
-    return <ContainerDetail container={containers[selectedId]} />;
+    return <ContainerDetail key={containers[selectedId].id} container={containers[selectedId]} />;
   }
 
   // Fallback to first available container if any exist
   const firstContainer = Object.values(containers).find((c) => !c.isDeleted);
   if (firstContainer) {
-    return <ContainerDetail container={firstContainer} />;
+    return <ContainerDetail key={firstContainer.id} container={firstContainer} />;
   }
 
   return (
@@ -33,7 +33,7 @@ export const DetailPane: React.FC = () => {
         </p>
       </div>
       <button
-        onClick={() => createContainer(null, 'New Goal')}
+        onClick={() => createContainer(null, '')}
         className="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-md shadow-blue-600/30 transition"
       >
         <FolderPlus className="w-4 h-4" />

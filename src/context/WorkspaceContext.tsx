@@ -39,8 +39,14 @@ interface WorkspaceContextType {
   toggleContainerCollapse: (id: string) => void;
 
   // Instant Inline Container & Task CRUD
-  createContainer: (parentId: string | null, title?: string, description?: string) => string;
+  createContainer: (
+    parentId: string | null,
+    title?: string,
+    description?: string,
+    isDraft?: boolean
+  ) => string;
   updateContainer: (id: string, updates: Partial<ContainerEntity>) => void;
+  cloneContainer: (id: string) => string | null;
   softDeleteContainer: (id: string) => void;
   restoreContainer: (id: string) => void;
   permanentDeleteContainer: (id: string) => void;
@@ -54,6 +60,7 @@ interface WorkspaceContextType {
     scheduledEnd?: string
   ) => string;
   updateTask: (id: string, updates: Partial<TaskEntity>) => void;
+  cloneTask: (id: string) => string | null;
   softDeleteTask: (id: string) => void;
   restoreTask: (id: string) => void;
   permanentDeleteTask: (id: string) => void;
@@ -349,14 +356,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       if (tasks[currentId]) {
         const task = tasks[currentId];
-        crumbs.unshift({ id: task.id, title: task.title, isContainer: false });
+        crumbs.unshift({ id: task.id, title: task.title || 'Untitled Action', isContainer: false });
         currentId = task.parentId;
       }
 
       while (currentId) {
         const parentContainer: ContainerEntity | undefined = containers[currentId];
         if (!parentContainer) break;
-        crumbs.unshift({ id: parentContainer.id, title: parentContainer.title, isContainer: true });
+        crumbs.unshift({ id: parentContainer.id, title: parentContainer.title || 'Untitled Goal', isContainer: true });
         currentId = parentContainer.parentId;
       }
 
@@ -367,13 +374,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Instant Inline Container Creation
   const createContainer = useCallback(
-    (parentId: string | null, title?: string, description: string = ''): string => {
+    (
+      parentId: string | null,
+      title?: string,
+      description: string = '',
+      isDraft?: boolean
+    ): string => {
       const id = `folder_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const shouldBeDraft = typeof isDraft === 'boolean' ? isDraft : true;
       const newContainer: ContainerEntity = {
         id,
         parentId: parentId || null,
-        title: title?.trim() || 'New Folder',
+        title: title?.trim() || '',
         description: description.trim(),
+        isDraft: shouldBeDraft,
         isDeleted: false,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -402,6 +416,38 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       };
     });
   }, []);
+
+  // Clone Goal: Copies Title with CLONE - prefix and Description
+  const cloneContainer = useCallback(
+    (containerId: string): string | null => {
+      const original = containers[containerId];
+      if (!original) return null;
+
+      const newId = `folder_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const prefixTitle = original.title.startsWith('CLONE - ')
+        ? original.title
+        : `CLONE - ${original.title}`;
+
+      const clonedContainer: ContainerEntity = {
+        id: newId,
+        parentId: original.parentId,
+        title: prefixTitle,
+        description: original.description || '',
+        isDraft: false, // Cloned items are ready/saved, not in draft creation mode
+        isDeleted: false,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      setContainers((prev) => ({
+        ...prev,
+        [newId]: clonedContainer,
+      }));
+      setSelectedId(newId);
+      return newId;
+    },
+    [containers]
+  );
 
   // Soft-Delete Container (Cascades to all children)
   const softDeleteContainer = useCallback(
@@ -502,9 +548,47 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [getDescendantContainers]
   );
 
+  // Helper to determine focus shift when a container is permanently deleted
+  const getNextFocusForContainerDelete = useCallback(
+    (containerId: string): string | null => {
+      const targetContainer = containers[containerId];
+      if (!targetContainer) return null;
+
+      const parentId = targetContainer.parentId;
+      // Sibling containers in sequence order (by createdAt)
+      const siblingContainers = Object.values(containers)
+        .filter((c) => c.parentId === parentId && (showDeleted || !c.isDeleted))
+        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
+      const index = siblingContainers.findIndex((c) => c.id === containerId);
+      if (index !== -1) {
+        if (index + 1 < siblingContainers.length) {
+          // Next container in the sequence
+          return siblingContainers[index + 1].id;
+        } else if (index - 1 >= 0) {
+          // Previous container in the sequence
+          return siblingContainers[index - 1].id;
+        } else if (parentId && containers[parentId]) {
+          // If no sibling in the folder, focus shifts to the parent folder itself
+          return parentId;
+        }
+      }
+
+      // Fallback: first available non-deleted container not being deleted
+      const descendantContainers = getDescendantContainers(containerId, true);
+      const allDeletedIds = new Set([containerId, ...descendantContainers.map((c) => c.id)]);
+      const remaining = Object.values(containers).find(
+        (c) => !c.isDeleted && !allDeletedIds.has(c.id)
+      );
+      return remaining ? remaining.id : null;
+    },
+    [containers, showDeleted, getDescendantContainers]
+  );
+
   // Permanent Delete Container
   const permanentDeleteContainer = useCallback(
     (id: string) => {
+      const nextFocus = getNextFocusForContainerDelete(id);
       const descendantContainers = getDescendantContainers(id, true);
       const allContainerIds = new Set([id, ...descendantContainers.map((c) => c.id)]);
 
@@ -532,9 +616,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return task && allContainerIds.has(task.parentId) ? null : prev;
       });
 
-      setSelectedId((prev) => (prev && allContainerIds.has(prev) ? null : prev));
+      setSelectedId((prev) => (prev && allContainerIds.has(prev) ? nextFocus : prev));
     },
-    [getDescendantContainers, tasks]
+    [getNextFocusForContainerDelete, getDescendantContainers, tasks]
   );
 
   // Instant Inline Task Creation: Initial State is DRAFT with 0 initial allocated time
@@ -551,7 +635,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const newTask: TaskEntity = {
         id,
         parentId,
-        title: title?.trim() || 'New Task',
+        title: title?.trim() || '',
         description: description.trim(),
         state: 'Draft', // Initial state must be DRAFT
         allocatedMinutes: Math.max(0, allocatedMinutes),
@@ -588,11 +672,85 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, []);
 
+  // Clone Work Item (Action): Clones Title with CLONE - prefix, Description, and Allocated Time
+  const cloneTask = useCallback(
+    (taskId: string): string | null => {
+      const original = tasks[taskId];
+      if (!original) return null;
+
+      const newId = `task_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const prefixTitle = original.title.startsWith('CLONE - ')
+        ? original.title
+        : `CLONE - ${original.title}`;
+
+      const clonedTask: TaskEntity = {
+        id: newId,
+        parentId: original.parentId,
+        title: prefixTitle,
+        description: original.description || '',
+        state: 'Draft',
+        allocatedMinutes: Math.max(0, original.allocatedMinutes || 0),
+        scheduledStart: original.scheduledStart,
+        scheduledEnd: original.scheduledEnd,
+        intervals: [],
+        notes: [],
+        isDeleted: false,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      setTasks((prev) => ({
+        ...prev,
+        [newId]: clonedTask,
+      }));
+      setSelectedId(newId);
+      return newId;
+    },
+    [tasks]
+  );
+
+  // Helper to determine focus shift when an action/task is permanently deleted
+  const getNextFocusForTaskDelete = useCallback(
+    (taskId: string): string | null => {
+      const targetTask = tasks[taskId];
+      if (!targetTask) return null;
+
+      const parentId = targetTask.parentId;
+      // All tasks in the folder in sequence order (by createdAt)
+      const siblingTasks = Object.values(tasks)
+        .filter((t) => t.parentId === parentId && (showDeleted || !t.isDeleted))
+        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
+      const index = siblingTasks.findIndex((t) => t.id === taskId);
+      if (index !== -1) {
+        if (index + 1 < siblingTasks.length) {
+          // 1. Next item in sequence
+          return siblingTasks[index + 1].id;
+        } else if (index - 1 >= 0) {
+          // 2. If no next item then to the previous one
+          return siblingTasks[index - 1].id;
+        } else {
+          // 3. If there is no item in the folder then to the folder itself
+          if (containers[parentId]) {
+            return parentId;
+          }
+        }
+      }
+
+      if (containers[parentId]) return parentId;
+      const firstContainer = Object.values(containers).find((c) => !c.isDeleted);
+      return firstContainer ? firstContainer.id : null;
+    },
+    [tasks, containers, showDeleted]
+  );
+
   // Soft-Delete Task (A Draft task is deleted permanently in one go!)
   const softDeleteTask = useCallback(
     (id: string) => {
       const task = tasks[id];
       if (!task) return;
+
+      const nextFocus = getNextFocusForTaskDelete(id);
 
       // Rule: A draft is deleted permanently in one go
       if (task.state === 'Draft') {
@@ -604,7 +762,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (activeTaskId === id) {
           setActiveTaskId(null);
         }
-        setSelectedId((prev) => (prev === id ? null : prev));
+        setSelectedId((prev) => (prev === id ? nextFocus : prev));
         return;
       }
 
@@ -637,8 +795,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (activeTaskId === id) {
         setActiveTaskId(null);
       }
+
+      if (!showDeleted) {
+        setSelectedId((prev) => (prev === id ? nextFocus : prev));
+      }
     },
-    [tasks, activeTaskId]
+    [tasks, activeTaskId, getNextFocusForTaskDelete, showDeleted]
   );
 
   // Restore Task: Restores to READY state
@@ -663,6 +825,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Permanent Delete Task
   const permanentDeleteTask = useCallback(
     (id: string) => {
+      const nextFocus = getNextFocusForTaskDelete(id);
+
       setTasks((prev) => {
         const next = { ...prev };
         delete next[id];
@@ -673,9 +837,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setActiveTaskId(null);
       }
 
-      setSelectedId((prev) => (prev === id ? null : prev));
+      setSelectedId((prev) => (prev === id ? nextFocus : prev));
     },
-    [activeTaskId]
+    [activeTaskId, getNextFocusForTaskDelete]
   );
 
   // State Workflow & Timers
@@ -971,11 +1135,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       toggleContainerCollapse,
       createContainer,
       updateContainer,
+      cloneContainer,
       softDeleteContainer,
       restoreContainer,
       permanentDeleteContainer,
       createTask,
       updateTask,
+      cloneTask,
       softDeleteTask,
       restoreTask,
       permanentDeleteTask,
@@ -1012,11 +1178,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       toggleContainerCollapse,
       createContainer,
       updateContainer,
+      cloneContainer,
       softDeleteContainer,
       restoreContainer,
       permanentDeleteContainer,
       createTask,
       updateTask,
+      cloneTask,
       softDeleteTask,
       restoreTask,
       permanentDeleteTask,

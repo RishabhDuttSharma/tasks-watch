@@ -140,7 +140,9 @@ export const ContainerNode: React.FC<ContainerNodeProps> = ({ container, depth }
                 : ''
             }`}
           >
-            {container.title}
+            {container.title || (
+              <span className="italic text-slate-500 font-normal">Untitled Goal</span>
+            )}
           </span>
         </div>
 
@@ -194,7 +196,7 @@ export const ContainerNode: React.FC<ContainerNodeProps> = ({ container, depth }
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    createContainer(container.id, 'New Sub-Goal');
+                    createContainer(container.id, '');
                   }}
                   className="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-blue-300 transition"
                   title="Add sub-goal inside here"
@@ -206,24 +208,12 @@ export const ContainerNode: React.FC<ContainerNodeProps> = ({ container, depth }
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    createTask(container.id, 'New Action');
+                    createTask(container.id, '');
                   }}
                   className="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-blue-300 transition"
                   title="Add action inside here (starts in Draft)"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                </button>
-
-                {/* 3. Soft-Delete Goal */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    softDeleteContainer(container.id);
-                  }}
-                  className="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition"
-                  title="Delete goal (soft-delete)"
-                >
-                  <Trash2 className="w-3 h-3" />
                 </button>
               </div>
             </>
@@ -336,7 +326,9 @@ export const TaskNode: React.FC<TaskNodeProps> = ({ task, depth }) => {
               : 'text-slate-200'
           }`}
         >
-          {task.title}
+          {task.title || (
+            <span className="italic text-slate-500 font-normal">Untitled Action</span>
+          )}
         </span>
       </div>
 
@@ -387,22 +379,6 @@ export const TaskNode: React.FC<TaskNodeProps> = ({ task, depth }) => {
             >
               {task.state === 'Draft' ? 'Draft' : `${Math.round(delayInfo.progressPercentage)}%`}
             </span>
-
-            {/* Delete action on hover: Draft is permanently deleted in one go */}
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                if (task.state === 'Draft') {
-                  permanentDeleteTask(task.id);
-                } else {
-                  softDeleteTask(task.id);
-                }
-              }}
-              className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition"
-              title={task.state === 'Draft' ? 'Delete draft permanently' : 'Delete action (soft-delete)'}
-            >
-              <Trash2 className="w-3 h-3" />
-            </button>
           </>
         )}
       </div>
