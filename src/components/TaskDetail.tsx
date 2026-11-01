@@ -13,16 +13,16 @@ import {
   X,
   FileText,
   RotateCcw,
-  Sparkles,
   ChevronDown,
   ChevronUp,
-  Circle,
+  ArrowRight,
+  Sparkles,
 } from 'lucide-react';
 import { TaskEntity, TaskState } from '../types';
 import { useWorkspace } from '../context/WorkspaceContext';
 import {
   formatStopwatch,
-  formatDuration,
+  formatTaskDuration,
   formatMinutes,
   computeTaskTimeSpent,
   computeTaskDelay,
@@ -38,20 +38,22 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
   const {
     updateTask,
     setTaskState,
-    setDeleteConfirm,
+    softDeleteTask,
+    restoreTask,
+    permanentDeleteTask,
     addNote,
     updateNote,
     deleteNote,
     now,
   } = useWorkspace();
 
-  // Title & description inline editing
-  const [isEditingHeader, setIsEditingHeader] = useState(false);
+  // Title & description editing
+  const [isEditingHeader, setIsEditingHeader] = useState(task.state === 'Draft');
   const [editedTitle, setEditedTitle] = useState(task.title);
   const [editedDesc, setEditedDesc] = useState(task.description);
 
-  // Allocated time inline editing (hours and minutes)
-  const [isEditingAllocation, setIsEditingAllocation] = useState(false);
+  // Allocated time editing (hours and minutes)
+  const [isEditingAllocation, setIsEditingAllocation] = useState(task.state === 'Draft');
   const initialHours = Math.floor((task.allocatedMinutes || 0) / 60);
   const initialMins = (task.allocatedMinutes || 0) % 60;
   const [allocHours, setAllocHours] = useState(initialHours);
@@ -66,14 +68,14 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
   const [newNoteContent, setNewNoteContent] = useState('');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteContent, setEditingNoteContent] = useState('');
-  const [notesSortOrder, setNotesSortOrder] = useState<'asc' | 'desc'>('asc'); // chronological
+  const [notesSortOrder, setNotesSortOrder] = useState<'asc' | 'desc'>('asc');
 
   // Show session logs drawer
   const [showSessionLogs, setShowSessionLogs] = useState(false);
 
   // Time calculations
   const delayInfo = computeTaskDelay(task, now);
-  const isRunning = task.state === 'In Progress';
+  const isRunning = task.state === 'In Progress' && !task.isDeleted;
 
   const handleSaveHeader = () => {
     updateTask(task.id, {
@@ -84,7 +86,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
   };
 
   const handleSaveAllocation = () => {
-    const totalMinutes = Math.max(1, allocHours * 60 + allocMins);
+    const totalMinutes = Math.max(0, allocHours * 60 + allocMins);
     updateTask(task.id, { allocatedMinutes: totalMinutes });
     setIsEditingAllocation(false);
   };
@@ -95,6 +97,23 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
       scheduledEnd: scheduledEnd || undefined,
     });
     setIsEditingSchedule(false);
+  };
+
+  // Workflow State Transition: Save Draft -> Ready
+  const handleSaveAndMarkReady = () => {
+    const totalMinutes = Math.max(0, allocHours * 60 + allocMins);
+    updateTask(task.id, {
+      title: editedTitle.trim() || task.title,
+      description: editedDesc.trim(),
+      allocatedMinutes: totalMinutes,
+      scheduledStart: scheduledStart || undefined,
+      scheduledEnd: scheduledEnd || undefined,
+    });
+    setIsEditingHeader(false);
+    setIsEditingAllocation(false);
+    setIsEditingSchedule(false);
+    // Transition Draft -> Ready automatically upon save!
+    setTaskState(task.id, 'Ready');
   };
 
   const handleAddNote = (e: React.FormEvent) => {
@@ -111,7 +130,6 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
     setEditingNoteContent('');
   };
 
-  // Sort notes chronologically
   const sortedNotes = [...(task.notes || [])].sort((a, b) => {
     const timeA = new Date(a.createdAt).getTime();
     const timeB = new Date(b.createdAt).getTime();
@@ -120,7 +138,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
 
   return (
     <div className="flex-1 h-full overflow-y-auto p-6 md:p-8 space-y-6">
-      {/* 1. Header: Full-Width Title & Description (Row 1) + Workflow State (Row 2) */}
+      {/* 1. Header: Full-Width Title & Description (Row 1) + Workflow Stepper (Row 2) */}
       <div className="bg-slate-900/80 border border-slate-800/80 rounded-xl p-6 shadow-sm space-y-5">
         {/* Row 1: Full-Width Title & Description */}
         <div>
@@ -130,6 +148,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                 type="text"
                 value={editedTitle}
                 onChange={(e) => setEditedTitle(e.target.value)}
+                placeholder="Task title..."
                 className="w-full bg-slate-950 border border-blue-500 rounded-lg px-3 py-2 text-xl font-bold text-slate-100 focus:outline-hidden"
                 autoFocus
               />
@@ -140,40 +159,52 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                 rows={2}
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-300 focus:outline-hidden"
               />
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handleSaveHeader}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Save</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setEditedTitle(task.title);
-                    setEditedDesc(task.description);
-                    setIsEditingHeader(false);
-                  }}
-                  className="px-3 py-1.5 rounded bg-slate-800 text-slate-400 text-xs hover:bg-slate-700"
-                >
-                  Cancel
-                </button>
-              </div>
+              {task.state !== 'Draft' && (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleSaveHeader}
+                    className="flex items-center gap-1 px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Save</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setEditedTitle(task.title);
+                      setEditedDesc(task.description);
+                      setIsEditingHeader(false);
+                    }}
+                    className="px-3 py-1.5 rounded bg-slate-800 text-slate-400 text-xs hover:bg-slate-700"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1.5 flex-1 min-w-0">
                 <div className="flex items-center gap-2.5">
-                  <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-100 leading-snug">
+                  <h1
+                    className={`text-xl md:text-2xl font-bold tracking-tight leading-snug ${
+                      task.isDeleted
+                        ? 'line-through text-red-400/70 decoration-red-400/90 italic'
+                        : task.state === 'Completed'
+                        ? 'line-through text-slate-400 decoration-slate-500'
+                        : 'text-slate-100'
+                    }`}
+                  >
                     {task.title}
                   </h1>
-                  <button
-                    onClick={() => setIsEditingHeader(true)}
-                    className="p-1 rounded text-slate-500 hover:text-slate-300 transition shrink-0"
-                    title="Edit task title and description"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
+                  {!task.isDeleted && (
+                    <button
+                      onClick={() => setIsEditingHeader(true)}
+                      className="p-1 rounded text-slate-500 hover:text-slate-300 transition shrink-0"
+                      title="Edit task title and description"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
 
                 {task.description ? (
@@ -185,87 +216,195 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                     No description added yet.
                   </p>
                 )}
+
+                {/* Status indicator when in trash */}
+                {task.isDeleted && (
+                  <div className="flex items-center gap-2 pt-1 text-xs">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-medium bg-red-500/15 text-red-400 border-red-500/30">
+                      [In Trash]
+                    </span>
+                    <span className="text-slate-500">•</span>
+                    <span className="text-slate-300">
+                      This task is deleted and present in the trash.
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {/* Action button */}
-              <button
-                onClick={() => setDeleteConfirm({ entity: task, type: 'task' })}
-                className="p-2 rounded-lg bg-slate-800/80 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-800 transition shrink-0"
-                title="Delete task"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              {/* Action Toolbar on Right */}
+              {task.isDeleted ? (
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => restoreTask(task.id)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition text-xs shadow-xs"
+                    title="Restore task (→ Ready)"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Restore</span>
+                  </button>
+                  <button
+                    onClick={() => permanentDeleteTask(task.id)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-medium transition text-xs shadow-xs"
+                    title="Permanently remove task from workspace"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Delete Permanently</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => {
+                    if (task.state === 'Draft') {
+                      permanentDeleteTask(task.id);
+                    } else {
+                      softDeleteTask(task.id);
+                    }
+                  }}
+                  className="p-2 rounded-lg bg-slate-800/80 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-800 transition shrink-0"
+                  title={task.state === 'Draft' ? 'Delete draft permanently' : 'Delete task (soft-delete)'}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
             </div>
           )}
         </div>
 
-        {/* Row 2: Dedicated Workflow State Row */}
-        <div className="pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-400 font-medium">Workflow State:</span>
-            <div className="flex items-center p-1 bg-slate-950 border border-slate-800 rounded-lg gap-1">
-              {(['Draft', 'Ready', 'In Progress', 'Paused', 'Completed'] as TaskState[]).map(
-                (st) => {
-                  const isActive = task.state === st;
-                  const activeColor = {
-                    'In Progress': 'bg-blue-600 text-white shadow-xs',
-                    'Completed': 'bg-emerald-600 text-white shadow-xs',
-                    'Paused': 'bg-amber-600 text-white shadow-xs',
-                    'Ready': 'bg-indigo-600 text-white shadow-xs',
-                    'Draft': 'bg-slate-700 text-slate-200 shadow-xs',
-                  }[st];
+        {/* Row 2: Workflow Stepper (User actions drive transitions!) */}
+        {!task.isDeleted && (
+          <div className="pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-400 font-medium">Workflow:</span>
+              
+              {/* Stepper Pipeline: Draft -> Ready -> In Progress -> Completed */}
+              <div className="flex items-center gap-1.5 p-1 bg-slate-950 border border-slate-800 rounded-lg text-xs font-medium">
+                {/* Step 1: Draft */}
+                <span
+                  className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
+                    task.state === 'Draft'
+                      ? 'bg-slate-700 text-slate-100 shadow-xs'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  <FileText className="w-3 h-3" />
+                  <span>Draft</span>
+                </span>
 
-                  return (
-                    <button
-                      key={st}
-                      onClick={() => setTaskState(task.id, st)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition ${
-                        isActive
-                          ? activeColor
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-                      }`}
-                    >
-                      {st}
-                    </button>
-                  );
-                }
+                <ArrowRight className="w-3 h-3 text-slate-700" />
+
+                {/* Step 2: Ready */}
+                <span
+                  className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
+                    task.state === 'Ready'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : task.state === 'Draft'
+                      ? 'text-slate-500'
+                      : 'text-indigo-400/80'
+                  }`}
+                >
+                  <span>Ready</span>
+                </span>
+
+                <ArrowRight className="w-3 h-3 text-slate-700" />
+
+                {/* Step 3: In Progress / Paused */}
+                <span
+                  className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
+                    task.state === 'In Progress'
+                      ? 'bg-blue-600 text-white shadow-xs animate-pulse'
+                      : task.state === 'Paused'
+                      ? 'bg-amber-600 text-white shadow-xs'
+                      : ['Completed'].includes(task.state)
+                      ? 'text-blue-400/70'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  {task.state === 'Paused' ? (
+                    <>
+                      <Pause className="w-3 h-3" />
+                      <span>Paused</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3" />
+                      <span>In Progress</span>
+                    </>
+                  )}
+                </span>
+
+                <ArrowRight className="w-3 h-3 text-slate-700" />
+
+                {/* Step 4: Completed */}
+                <span
+                  className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
+                    task.state === 'Completed'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>Completed</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Status Context Hint */}
+            <div className="text-xs text-slate-400">
+              {task.state === 'Draft' && (
+                <span className="text-amber-400/90 font-medium">
+                  Fill details &amp; allocated time below, then click "Save &amp; Mark Ready"
+                </span>
+              )}
+              {task.state === 'Ready' && (
+                <span className="text-indigo-400/90 font-medium">
+                  Ready · Click "Start Working" to begin timer
+                </span>
+              )}
+              {task.state === 'In Progress' && (
+                <span className="text-blue-400 font-medium flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+                  Active work in progress
+                </span>
+              )}
+              {task.state === 'Paused' && (
+                <span className="text-amber-400/90 font-medium">
+                  Work paused · Click "Resume Working" to continue
+                </span>
+              )}
+              {task.state === 'Completed' && (
+                <span className="text-emerald-400/90 font-medium">
+                  Task successfully completed
+                </span>
               )}
             </div>
           </div>
-
-          {/* Quick Contextual Status Hint */}
-          <div className="text-xs text-slate-500">
-            {task.state === 'In Progress' && (
-              <span className="text-blue-400 font-medium flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-                Active timer is running
-              </span>
-            )}
-            {task.state === 'Paused' && (
-              <span className="text-amber-400/90 font-medium">
-                Work paused · Resume anytime to restart timer
-              </span>
-            )}
-            {task.state === 'Ready' && (
-              <span className="text-indigo-400/90 font-medium">
-                Ready to be worked on
-              </span>
-            )}
-            {task.state === 'Completed' && (
-              <span className="text-emerald-400/90 font-medium">
-                Task concluded
-              </span>
-            )}
-            {task.state === 'Draft' && (
-              <span className="text-slate-500">
-                Drafting task details
-              </span>
-            )}
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* 2. Main Live Stopwatch & Progress Card */}
+      {/* DRAFT STATE ACTION BANNER: Save details and transition to Ready */}
+      {task.state === 'Draft' && !task.isDeleted && (
+        <div className="p-5 rounded-2xl bg-linear-to-r from-blue-950/60 to-indigo-950/60 border border-blue-500/40 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-blue-300 font-semibold text-sm">
+              <Sparkles className="w-4 h-4 text-blue-400" />
+              <span>Draft Task Configuration</span>
+            </div>
+            <p className="text-xs text-slate-300">
+              Set the estimated time and task requirements, then mark ready for work.
+            </p>
+          </div>
+
+          <button
+            onClick={handleSaveAndMarkReady}
+            className="flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs shadow-lg shadow-blue-600/30 transition shrink-0"
+          >
+            <Check className="w-4 h-4" />
+            <span>Save &amp; Mark Ready</span>
+          </button>
+        </div>
+      )}
+
+      {/* 2. Main Live Stopwatch & Progress Card (Active for Ready, In Progress, Paused, Completed) */}
       <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 md:p-8 shadow-md">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           {/* Digital Timer Display */}
@@ -281,7 +420,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
               )}
             </div>
 
-            {/* Stopwatch Big Monospace Digits */}
+            {/* Stopwatch Big Monospace Digits: 00:00:00 */}
             <div className="text-4xl md:text-6xl font-bold font-mono tabular-nums tracking-tight text-slate-100 flex items-center gap-3">
               <span>{formatStopwatch(delayInfo.timeSpentSeconds)}</span>
               {isRunning && (
@@ -290,48 +429,76 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
             </div>
 
             <div className="text-xs text-slate-400">
-              Allocated: <span className="font-mono font-medium text-slate-300">{task.allocatedMinutes}m</span> ({formatMinutes(task.allocatedMinutes)})
+              Allocated: <span className="font-mono font-medium text-slate-300">{formatMinutes(task.allocatedMinutes)}</span>
             </div>
           </div>
 
-          {/* Large Action Controls (Start / Pause / Complete) */}
-          <div className="flex flex-wrap items-center gap-3">
-            {isRunning ? (
-              <button
-                onClick={() => setTaskState(task.id, 'Paused')}
-                className="flex items-center gap-2 px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition shadow-lg shadow-amber-500/20"
-              >
-                <Pause className="w-5 h-5 fill-slate-950" />
-                <span>Pause Work</span>
-              </button>
-            ) : task.state !== 'Completed' ? (
-              <button
-                onClick={() => setTaskState(task.id, 'In Progress')}
-                className="flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition shadow-lg shadow-blue-600/30"
-              >
-                <Play className="w-5 h-5 fill-white" />
-                <span>{task.intervals.length > 0 ? 'Resume Work' : 'Start Working'}</span>
-              </button>
-            ) : null}
+          {/* User-Driven Workflow Action Controls */}
+          {!task.isDeleted && (
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Ready State Action: Start Working -> In Progress */}
+              {task.state === 'Ready' && (
+                <button
+                  onClick={() => setTaskState(task.id, 'In Progress')}
+                  className="flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition shadow-lg shadow-blue-600/30"
+                >
+                  <Play className="w-5 h-5 fill-white" />
+                  <span>Start Working</span>
+                </button>
+              )}
 
-            {task.state !== 'Completed' ? (
-              <button
-                onClick={() => setTaskState(task.id, 'Completed')}
-                className="flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/40 font-semibold text-sm transition"
-              >
-                <CheckCircle2 className="w-5 h-5" />
-                <span>Mark Completed</span>
-              </button>
-            ) : (
-              <button
-                onClick={() => setTaskState(task.id, 'Ready')}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Re-open Task</span>
-              </button>
-            )}
-          </div>
+              {/* In Progress Actions: Pause Work -> Paused OR Mark Completed -> Completed */}
+              {task.state === 'In Progress' && (
+                <>
+                  <button
+                    onClick={() => setTaskState(task.id, 'Paused')}
+                    className="flex items-center gap-2 px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition shadow-lg shadow-amber-500/20"
+                  >
+                    <Pause className="w-5 h-5 fill-slate-950" />
+                    <span>Pause Work</span>
+                  </button>
+                  <button
+                    onClick={() => setTaskState(task.id, 'Completed')}
+                    className="flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/40 font-semibold text-sm transition"
+                  >
+                    <CheckCircle2 className="w-5 h-5" />
+                    <span>Mark Completed</span>
+                  </button>
+                </>
+              )}
+
+              {/* Paused Actions: Resume Working -> In Progress OR Mark Completed -> Completed */}
+              {task.state === 'Paused' && (
+                <>
+                  <button
+                    onClick={() => setTaskState(task.id, 'In Progress')}
+                    className="flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition shadow-lg shadow-blue-600/30"
+                  >
+                    <Play className="w-5 h-5 fill-white" />
+                    <span>Resume Working</span>
+                  </button>
+                  <button
+                    onClick={() => setTaskState(task.id, 'Completed')}
+                    className="flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/40 font-semibold text-sm transition"
+                  >
+                    <CheckCircle2 className="w-5 h-5" />
+                    <span>Mark Completed</span>
+                  </button>
+                </>
+              )}
+
+              {/* Completed Actions: Re-open Task -> Ready */}
+              {task.state === 'Completed' && (
+                <button
+                  onClick={() => setTaskState(task.id, 'Ready')}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Re-open Task</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Time Progress Bar */}
@@ -345,7 +512,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
             {delayInfo.isDelayed ? (
               <span className="font-semibold text-red-400 flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5" />
-                Delayed by +{formatDuration(delayInfo.delaySeconds)}
+                Delayed by +{formatTaskDuration(delayInfo.delaySeconds)}
               </span>
             ) : task.state === 'Completed' ? (
               <span className="font-semibold text-emerald-400 flex items-center gap-1.5">
@@ -354,7 +521,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
               </span>
             ) : (
               <span className="text-slate-400">
-                {formatDuration(delayInfo.remainingSeconds)} remaining before delay
+                {formatTaskDuration(delayInfo.remainingSeconds)} remaining before delay
               </span>
             )}
           </div>
@@ -383,14 +550,14 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
               <Clock className="w-4 h-4 text-indigo-400" />
               <span>Allocated / Estimated Time</span>
             </span>
-            {!isEditingAllocation ? (
+            {task.state !== 'Draft' && !isEditingAllocation ? (
               <button
                 onClick={() => setIsEditingAllocation(true)}
                 className="text-xs text-blue-400 hover:text-blue-300 font-medium"
               >
                 Change
               </button>
-            ) : (
+            ) : task.state !== 'Draft' && isEditingAllocation ? (
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={handleSaveAllocation}
@@ -407,18 +574,19 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
-            )}
+            ) : null}
           </div>
 
-          {isEditingAllocation ? (
+          {isEditingAllocation || task.state === 'Draft' ? (
             <div className="flex items-center gap-3 pt-1">
               <div className="flex items-center gap-1">
                 <input
                   type="number"
                   min="0"
                   max="100"
-                  value={allocHours}
+                  value={allocHours || ''}
                   onChange={(e) => setAllocHours(Math.max(0, parseInt(e.target.value) || 0))}
+                  placeholder="0"
                   className="w-16 bg-slate-950 border border-slate-800 rounded-lg p-2 text-center text-sm font-mono font-bold text-slate-100"
                 />
                 <span className="text-xs text-slate-400">hours</span>
@@ -428,8 +596,9 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                   type="number"
                   min="0"
                   max="59"
-                  value={allocMins}
+                  value={allocMins || ''}
                   onChange={(e) => setAllocMins(Math.max(0, parseInt(e.target.value) || 0))}
+                  placeholder="0"
                   className="w-16 bg-slate-950 border border-slate-800 rounded-lg p-2 text-center text-sm font-mono font-bold text-slate-100"
                 />
                 <span className="text-xs text-slate-400">mins</span>
@@ -440,14 +609,11 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
               <span className="text-2xl font-bold font-mono tabular-nums text-slate-100">
                 {formatMinutes(task.allocatedMinutes)}
               </span>
-              <span className="text-xs text-slate-400 font-mono">
-                ({task.allocatedMinutes} total mins)
-              </span>
             </div>
           )}
 
           <p className="text-[11px] text-slate-400 leading-normal">
-            Changes to allocated time automatically propagate up to all parent folders and the root overview.
+            Allocated time reflects across parent folders and sets the benchmark for delay detection.
           </p>
         </div>
 
@@ -550,7 +716,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
 
           {task.intervals.length === 0 ? (
             <div className="text-xs text-slate-500 py-3 text-center">
-              No recorded intervals yet. Click "Start Working" above to begin your first session.
+              No recorded intervals yet. Start working on the task to begin tracking intervals.
             </div>
           ) : (
             <div className="space-y-1.5 max-h-48 overflow-y-auto">
@@ -575,7 +741,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                     </div>
 
                     <span className="font-semibold text-slate-200">
-                      {formatDuration(duration)}
+                      {formatTaskDuration(duration)}
                     </span>
                   </div>
                 );
@@ -595,7 +761,6 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
             </h2>
           </div>
 
-          {/* Chronological order toggle */}
           {task.notes && task.notes.length > 1 && (
             <button
               onClick={() => setNotesSortOrder(notesSortOrder === 'asc' ? 'desc' : 'asc')}
@@ -639,7 +804,6 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
 
               return (
                 <div key={note.id} className="relative pl-8 text-xs group">
-                  {/* Timeline bullet */}
                   <div className="absolute left-2.5 top-2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-blue-500 border-2 border-slate-900" />
 
                   <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-3.5 space-y-2 transition group-hover:border-slate-700">
@@ -649,7 +813,6 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                         {note.updatedAt !== note.createdAt && ' (edited)'}
                       </span>
 
-                      {/* Edit & Delete Note controls */}
                       <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
                         {!isEditing && (
                           <button
@@ -664,11 +827,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                           </button>
                         )}
                         <button
-                          onClick={() => {
-                            if (window.confirm('Delete this note?')) {
-                              deleteNote(task.id, note.id);
-                            }
-                          }}
+                          onClick={() => deleteNote(task.id, note.id)}
                           className="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400"
                           title="Delete note"
                         >

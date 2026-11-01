@@ -1,42 +1,44 @@
 import React from 'react';
+import { FolderPlus, Layers } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { ContainerDetail } from './ContainerDetail';
 import { TaskDetail } from './TaskDetail';
-import { ROOT_CONTAINER_ID } from '../utils/sampleData';
 
-interface DetailPaneProps {
-  onOpenNewModal: (type: 'container' | 'task', parentId: string) => void;
-}
+export const DetailPane: React.FC = () => {
+  const { selectedId, containers, tasks, createContainer } = useWorkspace();
 
-export const DetailPane: React.FC<DetailPaneProps> = ({ onOpenNewModal }) => {
-  const { selectedId, containers, tasks } = useWorkspace();
-
-  if (selectedId in tasks) {
+  if (selectedId && tasks[selectedId]) {
     return <TaskDetail task={tasks[selectedId]} />;
   }
 
-  if (selectedId in containers) {
-    return (
-      <ContainerDetail
-        container={containers[selectedId]}
-        onOpenNewModal={onOpenNewModal}
-      />
-    );
+  if (selectedId && containers[selectedId]) {
+    return <ContainerDetail container={containers[selectedId]} />;
   }
 
-  // Fallback to Root
-  if (containers[ROOT_CONTAINER_ID]) {
-    return (
-      <ContainerDetail
-        container={containers[ROOT_CONTAINER_ID]}
-        onOpenNewModal={onOpenNewModal}
-      />
-    );
+  // Fallback to first available container if any exist
+  const firstContainer = Object.values(containers).find((c) => !c.isDeleted);
+  if (firstContainer) {
+    return <ContainerDetail container={firstContainer} />;
   }
 
   return (
-    <div className="flex-1 flex items-center justify-center text-slate-500 text-xs">
-      Select a folder or task to view details.
+    <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-500 text-xs space-y-4">
+      <div className="w-12 h-12 rounded-2xl bg-slate-800/60 border border-slate-700/60 flex items-center justify-center text-blue-400">
+        <Layers className="w-6 h-6" />
+      </div>
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold text-slate-200">No Folder Selected</h3>
+        <p className="text-slate-400 max-w-xs">
+          Select a folder from the explorer or create a new one to begin tracking work.
+        </p>
+      </div>
+      <button
+        onClick={() => createContainer(null, 'New Project')}
+        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-md shadow-blue-600/30 transition"
+      >
+        <FolderPlus className="w-4 h-4" />
+        <span>Create Top-Level Folder</span>
+      </button>
     </div>
   );
 };

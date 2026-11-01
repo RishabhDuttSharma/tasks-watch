@@ -19,21 +19,25 @@ export interface TaskEntity {
   parentId: string; // Container ID
   title: string;
   description: string;
-  state: TaskState;
+  state: TaskState; // Newly created tasks start in 'Draft'
   allocatedMinutes: number; // Total allocated/estimated time in minutes
-  scheduledStart?: string;  // Optional ISO string or YYYY-MM-DDTHH:mm
-  scheduledEnd?: string;    // Optional ISO string or YYYY-MM-DDTHH:mm
+  scheduledStart?: string;
+  scheduledEnd?: string;
   intervals: TimeInterval[]; // Raw session intervals (time spent is strictly computed from these)
   notes: NoteItem[];         // Chronological notes stream
+  isDeleted?: boolean;       // Soft-deleted status (strikethrough)
+  deletedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface ContainerEntity {
   id: string;
-  parentId: string | null;  // null for the Root Container
+  parentId: string | null;  // null for Top-Level Containers
   title: string;
   description: string;
+  isDeleted?: boolean;       // Soft-deleted status (strikethrough)
+  deletedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -51,11 +55,11 @@ export interface ContainerMetrics {
   completionPercentage: number;
   childContainersCount: number;
   indicator: ContainerIndicator;
-  statusBreakdown: string; // e.g. "2 completed · 1 running · 1 paused · 2 ready"
+  statusBreakdown: string;
 }
 
 export interface WorkspaceExportData {
-  version: 1;
+  version: 2;
   exportedAt: string;
   containers: Record<string, ContainerEntity>;
   tasks: Record<string, TaskEntity>;

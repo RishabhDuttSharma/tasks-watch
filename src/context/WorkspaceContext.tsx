@@ -8,11 +8,12 @@ import {
   TaskState,
   WorkspaceExportData,
 } from '../types';
-import { computeTaskDelay, computeTaskTimeSpent } from '../utils/time';
-import { createInitialSampleData, ROOT_CONTAINER_ID } from '../utils/sampleData';
+import { computeTaskDelay, computeTaskTimeSpent, formatContainerDuration } from '../utils/time';
+import { createInitialSampleData } from '../utils/sampleData';
 
-const LOCAL_STORAGE_KEY = 'chronoflow_workspace_v1';
+const LOCAL_STORAGE_KEY = 'chronoflow_workspace_v2';
 const THEME_STORAGE_KEY = 'chronoflow_theme_v1';
+const SHOW_DELETED_STORAGE_KEY = 'chronoflow_show_deleted_v1';
 
 interface ConflictModalData {
   currentTask: TaskEntity;
@@ -23,33 +24,39 @@ interface WorkspaceContextType {
   containers: Record<string, ContainerEntity>;
   tasks: Record<string, TaskEntity>;
   activeTaskId: string | null;
-  selectedId: string;
+  selectedId: string | null;
   now: number;
   searchQuery: string;
   theme: 'dark' | 'light';
+  showDeleted: boolean;
   collapsedContainerIds: Set<string>;
 
   // Selection & UI controls
-  setSelectedId: (id: string) => void;
+  setSelectedId: (id: string | null) => void;
   setSearchQuery: (query: string) => void;
   toggleTheme: () => void;
+  toggleShowDeleted: () => void;
   toggleContainerCollapse: (id: string) => void;
 
-  // Task & Container CRUD
-  createContainer: (parentId: string | null, title: string, description?: string) => string;
+  // Instant Inline Container & Task CRUD
+  createContainer: (parentId: string | null, title?: string, description?: string) => string;
   updateContainer: (id: string, updates: Partial<ContainerEntity>) => void;
-  deleteContainer: (id: string) => void;
+  softDeleteContainer: (id: string) => void;
+  restoreContainer: (id: string) => void;
+  permanentDeleteContainer: (id: string) => void;
 
   createTask: (
     parentId: string,
-    title: string,
+    title?: string,
     allocatedMinutes?: number,
     description?: string,
     scheduledStart?: string,
     scheduledEnd?: string
   ) => string;
   updateTask: (id: string, updates: Partial<TaskEntity>) => void;
-  deleteTask: (id: string) => void;
+  softDeleteTask: (id: string) => void;
+  restoreTask: (id: string) => void;
+  permanentDeleteTask: (id: string) => void;
 
   // State Workflow & Timers
   setTaskState: (taskId: string, targetState: TaskState) => void;
@@ -64,8 +71,8 @@ interface WorkspaceContextType {
   deleteNote: (taskId: string, noteId: string) => void;
 
   // Computations
-  getDescendantTasks: (containerId: string) => TaskEntity[];
-  getDescendantContainers: (containerId: string) => ContainerEntity[];
+  getDescendantTasks: (containerId: string, includeDeleted?: boolean) => TaskEntity[];
+  getDescendantContainers: (containerId: string, includeDeleted?: boolean) => ContainerEntity[];
   getContainerMetrics: (containerId: string) => ContainerMetrics;
   getBreadcrumbs: (entityId: string) => Array<{ id: string; title: string; isContainer: boolean }>;
 
@@ -75,9 +82,6 @@ interface WorkspaceContextType {
 
   pauseContainerConfirm: ContainerEntity | null;
   setPauseContainerConfirm: (container: ContainerEntity | null) => void;
-
-  deleteConfirm: { entity: ContainerEntity | TaskEntity; type: 'container' | 'task' } | null;
-  setDeleteConfirm: (data: { entity: ContainerEntity | TaskEntity; type: 'container' | 'task' } | null) => void;
 
   // Export / Import / Reset
   exportWorkspace: () => string;
@@ -94,13 +98,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
       if (saved) {
         const parsed: WorkspaceExportData = JSON.parse(saved);
-        if (parsed.containers && parsed.containers[ROOT_CONTAINER_ID]) {
+        if (parsed.containers && Object.keys(parsed.containers).length > 0) {
           return parsed.containers;
         }
       }
-    } catch {
-      // Fallback to sample data
-    }
+    } catch {}
     return createInitialSampleData().containers;
   });
 
@@ -113,9 +115,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return parsed.tasks;
         }
       }
-    } catch {
-      // Fallback to sample data
-    }
+    } catch {}
     return createInitialSampleData().tasks;
   });
 
@@ -126,15 +126,27 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const parsed: WorkspaceExportData = JSON.parse(saved);
         return parsed.activeTaskId || null;
       }
-    } catch {
-      // Fallback
-    }
+    } catch {}
     return createInitialSampleData().activeTaskId;
   });
 
-  const [selectedId, setSelectedId] = useState<string>(ROOT_CONTAINER_ID);
+  // Selected container or task
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    const initialContainers = Object.values(containers).filter((c) => !c.isDeleted);
+    return initialContainers.length > 0 ? initialContainers[0].id : null;
+  });
+
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [collapsedContainerIds, setCollapsedContainerIds] = useState<Set<string>>(new Set());
+
+  // Show deleted items toggle
+  const [showDeleted, setShowDeleted] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SHOW_DELETED_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   // Theme support
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -150,10 +162,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Modal states
   const [conflictModalData, setConflictModalData] = useState<ConflictModalData | null>(null);
   const [pauseContainerConfirm, setPauseContainerConfirm] = useState<ContainerEntity | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<{
-    entity: ContainerEntity | TaskEntity;
-    type: 'container' | 'task';
-  } | null>(null);
 
   // Live second-by-second ticker
   const [now, setNow] = useState<number>(Date.now());
@@ -178,11 +186,18 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
   }, [theme]);
 
+  // Persist showDeleted
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOW_DELETED_STORAGE_KEY, String(showDeleted));
+    } catch {}
+  }, [showDeleted]);
+
   // Persist workspace to localStorage
   useEffect(() => {
     try {
       const payload: WorkspaceExportData = {
-        version: 1,
+        version: 2,
         exportedAt: new Date().toISOString(),
         containers,
         tasks,
@@ -194,6 +209,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const toggleShowDeleted = useCallback(() => {
+    setShowDeleted((prev) => !prev);
   }, []);
 
   const toggleContainerCollapse = useCallback((id: string) => {
@@ -210,7 +229,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Traversal helpers
   const getDescendantContainers = useCallback(
-    (containerId: string): ContainerEntity[] => {
+    (containerId: string, includeDeleted = false): ContainerEntity[] => {
       const results: ContainerEntity[] = [];
       const queue = [containerId];
 
@@ -218,8 +237,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const currentId = queue.shift()!;
         for (const c of Object.values(containers)) {
           if (c.parentId === currentId) {
-            results.push(c);
-            queue.push(c.id);
+            if (includeDeleted || !c.isDeleted) {
+              results.push(c);
+              queue.push(c.id);
+            }
           }
         }
       }
@@ -229,18 +250,26 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const getDescendantTasks = useCallback(
-    (containerId: string): TaskEntity[] => {
-      const containerIds = new Set([containerId, ...getDescendantContainers(containerId).map((c) => c.id)]);
-      return Object.values(tasks).filter((t) => containerIds.has(t.parentId));
+    (containerId: string, includeDeleted = false): TaskEntity[] => {
+      const containerIds = new Set([
+        containerId,
+        ...getDescendantContainers(containerId, includeDeleted).map((c) => c.id),
+      ]);
+      return Object.values(tasks).filter(
+        (t) => containerIds.has(t.parentId) && (includeDeleted || !t.isDeleted)
+      );
     },
     [tasks, getDescendantContainers]
   );
 
-  // Compute metrics for any container
+  // Compute metrics for any container (excluding soft-deleted tasks)
   const getContainerMetrics = useCallback(
     (containerId: string): ContainerMetrics => {
-      const descTasks = getDescendantTasks(containerId);
-      const childContainers = Object.values(containers).filter((c) => c.parentId === containerId);
+      // Exclude soft-deleted tasks from active metrics
+      const descTasks = getDescendantTasks(containerId, false);
+      const childContainers = Object.values(containers).filter(
+        (c) => c.parentId === containerId && !c.isDeleted
+      );
 
       let completedTasks = 0;
       let inProgressTasks = 0;
@@ -265,14 +294,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       const totalTasks = descTasks.length;
-      const completionPercentage = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+      const completionPercentage =
+        totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
       // 5-Tier Precedence Indicator:
-      // 1. In Progress if any task is running
-      // 2. Completed if all tasks completed (and total > 0)
-      // 3. Paused if any task is paused and none running
-      // 4. Ready if any task is ready and none running/paused
-      // 5. Draft if all tasks are draft or empty
       let indicator: ContainerMetrics['indicator'] = 'Draft';
       if (inProgressTasks > 0) {
         indicator = 'In Progress';
@@ -322,14 +347,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const crumbs: Array<{ id: string; title: string; isContainer: boolean }> = [];
       let currentId: string | null = entityId;
 
-      // If entity is task
       if (tasks[currentId]) {
         const task = tasks[currentId];
         crumbs.unshift({ id: task.id, title: task.title, isContainer: false });
         currentId = task.parentId;
       }
 
-      // Traverse containers upwards
       while (currentId) {
         const parentContainer: ContainerEntity | undefined = containers[currentId];
         if (!parentContainer) break;
@@ -342,15 +365,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [containers, tasks]
   );
 
-  // Container CRUD
+  // Instant Inline Container Creation
   const createContainer = useCallback(
-    (parentId: string | null, title: string, description: string = ''): string => {
+    (parentId: string | null, title?: string, description: string = ''): string => {
       const id = `folder_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       const newContainer: ContainerEntity = {
         id,
-        parentId: parentId || ROOT_CONTAINER_ID,
-        title: title.trim() || 'New Folder',
+        parentId: parentId || null,
+        title: title?.trim() || 'New Folder',
         description: description.trim(),
+        isDeleted: false,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -379,12 +403,109 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, []);
 
-  const deleteContainer = useCallback(
+  // Soft-Delete Container (Cascades to all children)
+  const softDeleteContainer = useCallback(
     (id: string) => {
-      if (id === ROOT_CONTAINER_ID) return; // Prevent deleting root
+      const timestamp = Date.now();
+      const nowIso = new Date(timestamp).toISOString();
+      const descendantContainers = getDescendantContainers(id, true);
+      const allContainerIds = new Set([id, ...descendantContainers.map((c) => c.id)]);
 
-      // Collect all descendants
-      const descendantContainers = getDescendantContainers(id);
+      // 1. Mark containers deleted
+      setContainers((prev) => {
+        const next = { ...prev };
+        for (const cid of allContainerIds) {
+          if (next[cid]) {
+            next[cid] = {
+              ...next[cid],
+              isDeleted: true,
+              deletedAt: nowIso,
+              updatedAt: nowIso,
+            };
+          }
+        }
+        return next;
+      });
+
+      // 2. Mark child tasks deleted & stop timers if active
+      setTasks((prev) => {
+        const next = { ...prev };
+        for (const [tid, task] of Object.entries(next)) {
+          if (allContainerIds.has(task.parentId)) {
+            const intervals = [...task.intervals];
+            const lastIdx = intervals.length - 1;
+            if (lastIdx >= 0 && typeof intervals[lastIdx].end !== 'number') {
+              intervals[lastIdx] = { ...intervals[lastIdx], end: timestamp };
+            }
+            next[tid] = {
+              ...task,
+              isDeleted: true,
+              deletedAt: nowIso,
+              state: task.state === 'In Progress' ? 'Paused' : task.state,
+              intervals,
+              updatedAt: nowIso,
+            };
+          }
+        }
+        return next;
+      });
+
+      // If active task was under this container, stop active
+      setActiveTaskId((prev) => {
+        if (!prev) return null;
+        const task = tasks[prev];
+        return task && allContainerIds.has(task.parentId) ? null : prev;
+      });
+    },
+    [getDescendantContainers, tasks]
+  );
+
+  // Restore Container (Restores container and children, tasks restored to READY)
+  const restoreContainer = useCallback(
+    (id: string) => {
+      const nowIso = new Date().toISOString();
+      const descendantContainers = getDescendantContainers(id, true);
+      const allContainerIds = new Set([id, ...descendantContainers.map((c) => c.id)]);
+
+      setContainers((prev) => {
+        const next = { ...prev };
+        for (const cid of allContainerIds) {
+          if (next[cid]) {
+            next[cid] = {
+              ...next[cid],
+              isDeleted: false,
+              deletedAt: undefined,
+              updatedAt: nowIso,
+            };
+          }
+        }
+        return next;
+      });
+
+      // Restore child tasks into READY state as requested
+      setTasks((prev) => {
+        const next = { ...prev };
+        for (const [tid, task] of Object.entries(next)) {
+          if (allContainerIds.has(task.parentId)) {
+            next[tid] = {
+              ...task,
+              isDeleted: false,
+              deletedAt: undefined,
+              state: 'Ready', // Restores to Ready state
+              updatedAt: nowIso,
+            };
+          }
+        }
+        return next;
+      });
+    },
+    [getDescendantContainers]
+  );
+
+  // Permanent Delete Container
+  const permanentDeleteContainer = useCallback(
+    (id: string) => {
+      const descendantContainers = getDescendantContainers(id, true);
       const allContainerIds = new Set([id, ...descendantContainers.map((c) => c.id)]);
 
       setContainers((prev) => {
@@ -405,25 +526,23 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return next;
       });
 
-      // If active task was deleted, clear active
       setActiveTaskId((prev) => {
         if (!prev) return null;
         const task = tasks[prev];
         return task && allContainerIds.has(task.parentId) ? null : prev;
       });
 
-      // Re-route selection to root if current selection was deleted
-      setSelectedId((prev) => (allContainerIds.has(prev) ? ROOT_CONTAINER_ID : prev));
+      setSelectedId((prev) => (prev && allContainerIds.has(prev) ? null : prev));
     },
     [getDescendantContainers, tasks]
   );
 
-  // Task CRUD
+  // Instant Inline Task Creation: Initial State is DRAFT with 0 initial allocated time
   const createTask = useCallback(
     (
       parentId: string,
-      title: string,
-      allocatedMinutes: number = 30,
+      title?: string,
+      allocatedMinutes: number = 0,
       description: string = '',
       scheduledStart?: string,
       scheduledEnd?: string
@@ -432,14 +551,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const newTask: TaskEntity = {
         id,
         parentId,
-        title: title.trim() || 'Untitled Task',
+        title: title?.trim() || 'New Task',
         description: description.trim(),
-        state: 'Ready',
-        allocatedMinutes: Math.max(1, allocatedMinutes),
+        state: 'Draft', // Initial state must be DRAFT
+        allocatedMinutes: Math.max(0, allocatedMinutes),
         scheduledStart,
         scheduledEnd,
         intervals: [],
         notes: [],
+        isDeleted: false,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -468,12 +588,81 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, []);
 
-  const deleteTask = useCallback(
+  // Soft-Delete Task (A Draft task is deleted permanently in one go!)
+  const softDeleteTask = useCallback(
     (id: string) => {
       const task = tasks[id];
       if (!task) return;
 
-      const parentId = task.parentId;
+      // Rule: A draft is deleted permanently in one go
+      if (task.state === 'Draft') {
+        setTasks((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+        if (activeTaskId === id) {
+          setActiveTaskId(null);
+        }
+        setSelectedId((prev) => (prev === id ? null : prev));
+        return;
+      }
+
+      const timestamp = Date.now();
+      const nowIso = new Date(timestamp).toISOString();
+
+      setTasks((prev) => {
+        const current = prev[id];
+        if (!current) return prev;
+
+        const intervals = [...current.intervals];
+        const lastIdx = intervals.length - 1;
+        if (lastIdx >= 0 && typeof intervals[lastIdx].end !== 'number') {
+          intervals[lastIdx] = { ...intervals[lastIdx], end: timestamp };
+        }
+
+        return {
+          ...prev,
+          [id]: {
+            ...current,
+            isDeleted: true,
+            deletedAt: nowIso,
+            state: current.state === 'In Progress' ? 'Paused' : current.state,
+            intervals,
+            updatedAt: nowIso,
+          },
+        };
+      });
+
+      if (activeTaskId === id) {
+        setActiveTaskId(null);
+      }
+    },
+    [tasks, activeTaskId]
+  );
+
+  // Restore Task: Restores to READY state
+  const restoreTask = useCallback((id: string) => {
+    const nowIso = new Date().toISOString();
+    setTasks((prev) => {
+      const current = prev[id];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [id]: {
+          ...current,
+          isDeleted: false,
+          deletedAt: undefined,
+          state: 'Ready', // Restores to READY state
+          updatedAt: nowIso,
+        },
+      };
+    });
+  }, []);
+
+  // Permanent Delete Task
+  const permanentDeleteTask = useCallback(
+    (id: string) => {
       setTasks((prev) => {
         const next = { ...prev };
         delete next[id];
@@ -484,11 +673,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setActiveTaskId(null);
       }
 
-      if (selectedId === id) {
-        setSelectedId(parentId || ROOT_CONTAINER_ID);
-      }
+      setSelectedId((prev) => (prev === id ? null : prev));
     },
-    [tasks, activeTaskId, selectedId]
+    [activeTaskId]
   );
 
   // State Workflow & Timers
@@ -553,7 +740,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // If moving to 'In Progress', check concurrency guard
       if (targetState === 'In Progress') {
         if (activeTaskId && activeTaskId !== taskId && tasks[activeTaskId]?.state === 'In Progress') {
-          // Concurrency conflict! Present warning modal to choose action
           setConflictModalData({
             currentTask: tasks[activeTaskId],
             targetTask: task,
@@ -561,7 +747,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return;
         }
 
-        // No conflict: start interval
         setTasks((prev) => {
           const current = prev[taskId];
           if (!current) return prev;
@@ -579,7 +764,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return;
       }
 
-      // If transitioning away from 'In Progress' (e.g. to Paused or Completed)
+      // If moving away from 'In Progress'
       setTasks((prev) => {
         const current = prev[taskId];
         if (!current) return prev;
@@ -609,7 +794,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setActiveTaskId(null);
       }
 
-      // Trigger celebration on Completed
       if (targetState === 'Completed') {
         confetti({
           particleCount: 80,
@@ -621,10 +805,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [tasks, activeTaskId]
   );
 
-  // Bulk Pause all active tasks in a container
+  // Bulk Pause
   const pauseContainerTasks = useCallback(
     (containerId: string) => {
-      const descTasks = getDescendantTasks(containerId);
+      const descTasks = getDescendantTasks(containerId, false);
       const runningTasks = descTasks.filter((t) => t.state === 'In Progress');
       if (runningTasks.length === 0) return;
 
@@ -726,7 +910,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Export / Import / Reset
   const exportWorkspace = useCallback((): string => {
     const data: WorkspaceExportData = {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       containers,
       tasks,
@@ -738,17 +922,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const importWorkspace = useCallback((jsonString: string): { success: boolean; error?: string } => {
     try {
       const parsed: WorkspaceExportData = JSON.parse(jsonString);
-      if (!parsed.containers || !parsed.containers[ROOT_CONTAINER_ID]) {
-        return { success: false, error: 'Invalid backup file: missing root container.' };
+      if (!parsed.containers || typeof parsed.containers !== 'object') {
+        return { success: false, error: 'Invalid backup: missing containers.' };
       }
-      if (!parsed.tasks) {
-        return { success: false, error: 'Invalid backup file: missing tasks dictionary.' };
+      if (!parsed.tasks || typeof parsed.tasks !== 'object') {
+        return { success: false, error: 'Invalid backup: missing tasks.' };
       }
 
       setContainers(parsed.containers);
       setTasks(parsed.tasks);
       setActiveTaskId(parsed.activeTaskId || null);
-      setSelectedId(ROOT_CONTAINER_ID);
+
+      const firstContainer = Object.values(parsed.containers).find((c) => !c.isDeleted);
+      setSelectedId(firstContainer ? firstContainer.id : null);
       return { success: true };
     } catch (err) {
       return {
@@ -763,7 +949,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setContainers(sample.containers);
     setTasks(sample.tasks);
     setActiveTaskId(sample.activeTaskId);
-    setSelectedId(ROOT_CONTAINER_ID);
+    const firstC = Object.values(sample.containers)[0];
+    setSelectedId(firstC ? firstC.id : null);
   }, []);
 
   const value = useMemo(
@@ -775,17 +962,23 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       now,
       searchQuery,
       theme,
+      showDeleted,
       collapsedContainerIds,
       setSelectedId,
       setSearchQuery,
       toggleTheme,
+      toggleShowDeleted,
       toggleContainerCollapse,
       createContainer,
       updateContainer,
-      deleteContainer,
+      softDeleteContainer,
+      restoreContainer,
+      permanentDeleteContainer,
       createTask,
       updateTask,
-      deleteTask,
+      softDeleteTask,
+      restoreTask,
+      permanentDeleteTask,
       setTaskState,
       forceStartTaskAndPauseOther,
       pauseContainerTasks,
@@ -800,8 +993,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setConflictModalData,
       pauseContainerConfirm,
       setPauseContainerConfirm,
-      deleteConfirm,
-      setDeleteConfirm,
       exportWorkspace,
       importWorkspace,
       resetWorkspace,
@@ -814,15 +1005,21 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       now,
       searchQuery,
       theme,
+      showDeleted,
       collapsedContainerIds,
       toggleTheme,
+      toggleShowDeleted,
       toggleContainerCollapse,
       createContainer,
       updateContainer,
-      deleteContainer,
+      softDeleteContainer,
+      restoreContainer,
+      permanentDeleteContainer,
       createTask,
       updateTask,
-      deleteTask,
+      softDeleteTask,
+      restoreTask,
+      permanentDeleteTask,
       setTaskState,
       forceStartTaskAndPauseOther,
       pauseContainerTasks,
@@ -835,7 +1032,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       getBreadcrumbs,
       conflictModalData,
       pauseContainerConfirm,
-      deleteConfirm,
       exportWorkspace,
       importWorkspace,
       resetWorkspace,

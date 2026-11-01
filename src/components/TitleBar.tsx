@@ -20,10 +20,9 @@ import { formatStopwatch, computeTaskTimeSpent } from '../utils/time';
 
 interface TitleBarProps {
   onOpenDataModal: (mode: 'export' | 'import') => void;
-  onOpenNewModal: (type: 'container' | 'task', parentId: string) => void;
 }
 
-export const TitleBar: React.FC<TitleBarProps> = ({ onOpenDataModal, onOpenNewModal }) => {
+export const TitleBar: React.FC<TitleBarProps> = ({ onOpenDataModal }) => {
   const {
     selectedId,
     getBreadcrumbs,
@@ -40,7 +39,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenDataModal, onOpenNewMo
 
   const { isInstallable, install, isInstalled } = usePWAInstall();
 
-  const crumbs = getBreadcrumbs(selectedId);
+  const crumbs = selectedId ? getBreadcrumbs(selectedId) : [];
   const activeTask = activeTaskId ? tasks[activeTaskId] : null;
   const activeSeconds = activeTask ? computeTaskTimeSpent(activeTask, now) : 0;
 

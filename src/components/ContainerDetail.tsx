@@ -16,52 +16,67 @@ import {
   Hourglass,
   ArrowRight,
   Circle,
-  FileText,
+  RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 import { ContainerEntity, TaskEntity, TaskState } from '../types';
 import { useWorkspace } from '../context/WorkspaceContext';
 import {
-  formatDuration,
+  formatContainerDuration,
   formatMinutes,
   computeTaskTimeSpent,
   computeTaskDelay,
 } from '../utils/time';
-import { ROOT_CONTAINER_ID } from '../utils/sampleData';
 
 interface ContainerDetailProps {
   container: ContainerEntity;
-  onOpenNewModal: (type: 'container' | 'task', parentId: string) => void;
 }
 
-export const ContainerDetail: React.FC<ContainerDetailProps> = ({
-  container,
-  onOpenNewModal,
-}) => {
+export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) => {
   const {
     containers,
     tasks,
     setSelectedId,
     updateContainer,
-    setDeleteConfirm,
+    createContainer,
+    createTask,
+    softDeleteContainer,
+    restoreContainer,
+    permanentDeleteContainer,
+    softDeleteTask,
+    restoreTask,
+    permanentDeleteTask,
     setPauseContainerConfirm,
     getContainerMetrics,
     getDescendantContainers,
     setTaskState,
+    showDeleted,
     now,
   } = useWorkspace();
 
-  const isRoot = container.id === ROOT_CONTAINER_ID;
   const metrics = getContainerMetrics(container.id);
 
   // Direct child containers and tasks
-  const childContainers = Object.values(containers).filter((c) => c.parentId === container.id);
-  const directTasks = Object.values(tasks).filter((t) => t.parentId === container.id);
-  const descendantContainers = getDescendantContainers(container.id);
+  const childContainers = Object.values(containers).filter(
+    (c) => c.parentId === container.id && (showDeleted || !c.isDeleted)
+  );
+  const directTasks = Object.values(tasks).filter(
+    (t) => t.parentId === container.id && (showDeleted || !t.isDeleted)
+  );
 
   // Inline editing of container title & description
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editedTitle, setEditedTitle] = useState(container.title);
   const [editedDesc, setEditedDesc] = useState(container.description);
+
+  // Inline Quick Add Task state (Zero Dialogs!)
+  const [quickTaskTitle, setQuickTaskTitle] = useState('');
+  const [quickTaskHours, setQuickTaskHours] = useState(0);
+  const [quickTaskMins, setQuickTaskMins] = useState(30);
+
+  // Inline Quick Add Sub-Folder state (Zero Dialogs!)
+  const [quickFolderTitle, setQuickFolderTitle] = useState('');
+  const [showAddFolderInput, setShowAddFolderInput] = useState(false);
 
   const handleSaveTitle = () => {
     updateContainer(container.id, {
@@ -69,6 +84,23 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
       description: editedDesc.trim(),
     });
     setIsEditingTitle(false);
+  };
+
+  const handleQuickAddTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickTaskTitle.trim()) return;
+    const allocatedTotal = Math.max(1, quickTaskHours * 60 + quickTaskMins);
+    // Creates task in 'Draft' state
+    createTask(container.id, quickTaskTitle, allocatedTotal);
+    setQuickTaskTitle('');
+  };
+
+  const handleQuickAddFolder = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickFolderTitle.trim()) return;
+    createContainer(container.id, quickFolderTitle);
+    setQuickFolderTitle('');
+    setShowAddFolderInput(false);
   };
 
   // Status Indicator Visual styling
@@ -100,14 +132,13 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
     },
   }[metrics.indicator];
 
-  // Delay status
   const isDelayed = metrics.totalDelaySeconds > 0;
 
   return (
     <div className="flex-1 h-full overflow-y-auto p-6 md:p-8 space-y-6">
       {/* 1. Header Banner */}
-      <div className="bg-slate-900/80 border border-slate-800/80 rounded-xl p-6 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-slate-900/80 border border-slate-800/80 rounded-xl p-6 shadow-sm space-y-4">
+        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
           <div className="space-y-2 flex-1">
             <div className="flex items-center gap-3">
               <span className="p-2 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20">
@@ -144,10 +175,14 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-100">
+                  <h1
+                    className={`text-xl md:text-2xl font-bold tracking-tight text-slate-100 ${
+                      container.isDeleted ? 'line-through text-red-400/70 decoration-red-400/90' : ''
+                    }`}
+                  >
                     {container.title}
                   </h1>
-                  {!isRoot && (
+                  {!container.isDeleted && (
                     <button
                       onClick={() => setIsEditingTitle(true)}
                       className="p-1 rounded text-slate-500 hover:text-slate-300 transition"
@@ -175,67 +210,86 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
               </p>
             )}
 
-            {/* Status indicator & typographic breakdown string */}
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${indicatorConfig.badge}`}
-              >
-                <span className={`w-2 h-2 rounded-full ${indicatorConfig.dot}`} />
-                {indicatorConfig.label}
-              </span>
+            {/* Status indicator or brief In Trash message */}
+            {container.isDeleted ? (
+              <div className="flex items-center gap-2 pt-1 text-xs">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-medium bg-red-500/15 text-red-400 border-red-500/30">
+                  [In Trash]
+                </span>
+                <span className="text-slate-500">•</span>
+                <span className="text-slate-300">
+                  This folder is deleted and present in the trash.
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${indicatorConfig.badge}`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${indicatorConfig.dot}`} />
+                  {indicatorConfig.label}
+                </span>
 
-              <span className="text-slate-400">·</span>
+                <span className="text-slate-400">·</span>
 
-              <span className="text-slate-400 text-xs">
-                {metrics.statusBreakdown}
-              </span>
-            </div>
+                <span className="text-slate-400 text-xs">
+                  {metrics.statusBreakdown}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Action Toolbar */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              onClick={() => onOpenNewModal('container', container.id)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700/60 transition shadow-xs"
-            >
-              <Plus className="w-3.5 h-3.5 text-blue-400" />
-              <span>New Sub-Folder</span>
-            </button>
+            {container.isDeleted ? (
+              <>
+                <button
+                  onClick={() => restoreContainer(container.id)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition text-xs shadow-xs"
+                  title="Restore folder & children"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Restore</span>
+                </button>
+                <button
+                  onClick={() => permanentDeleteContainer(container.id)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-medium transition text-xs shadow-xs"
+                  title="Permanently remove folder from workspace"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Delete Permanently</span>
+                </button>
+              </>
+            ) : (
+              <>
+                {/* Pause All Running Tasks Button */}
+                {metrics.inProgressTasks > 0 && (
+                  <button
+                    onClick={() => setPauseContainerConfirm(container)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-medium transition"
+                    title="Pause all running tasks in this folder"
+                  >
+                    <Pause className="w-3.5 h-3.5" />
+                    <span>Pause All ({metrics.inProgressTasks})</span>
+                  </button>
+                )}
 
-            <button
-              onClick={() => onOpenNewModal('task', container.id)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition shadow-xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Task</span>
-            </button>
-
-            {/* Pause All Running Tasks Button */}
-            {metrics.inProgressTasks > 0 && (
-              <button
-                onClick={() => setPauseContainerConfirm(container)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-medium transition"
-                title="Pause all running tasks in this folder"
-              >
-                <Pause className="w-3.5 h-3.5" />
-                <span>Pause All ({metrics.inProgressTasks})</span>
-              </button>
-            )}
-
-            {!isRoot && (
-              <button
-                onClick={() => setDeleteConfirm({ entity: container, type: 'container' })}
-                className="p-2 rounded-lg bg-slate-800/80 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-800 transition"
-                title="Delete Folder"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+                {/* Soft Delete Folder */}
+                <button
+                  onClick={() => softDeleteContainer(container.id)}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-800 transition text-xs"
+                  title="Delete Folder (soft-delete)"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </button>
+              </>
             )}
           </div>
         </div>
       </div>
 
-      {/* 2. Key Rollup Metrics Grid */}
+      {/* 2. Key Rollup Metrics Grid (00h 00m formatting - NO seconds noise on container level) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Tasks & Completion */}
         <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-4 space-y-2">
@@ -259,7 +313,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
           </div>
         </div>
 
-        {/* Total Allocated Time */}
+        {/* Total Allocated Time: 00h 00m (zeros not omitted) */}
         <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-4 space-y-2">
           <div className="flex items-center justify-between text-slate-400 text-xs">
             <span className="font-medium">Allocated Time</span>
@@ -273,24 +327,24 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
           </div>
         </div>
 
-        {/* Total Time Spent (Live ticking) */}
+        {/* Total Time Spent: 00h 00m (NO seconds noise, zeros not omitted) */}
         <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-4 space-y-2">
           <div className="flex items-center justify-between text-slate-400 text-xs">
             <span className="font-medium">Time Spent</span>
             <Clock className="w-4 h-4 text-blue-400" />
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums text-blue-400 flex items-center gap-2">
-            {formatDuration(metrics.totalTimeSpentSeconds)}
+            {formatContainerDuration(metrics.totalTimeSpentSeconds)}
             {metrics.inProgressTasks > 0 && (
               <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping" />
             )}
           </div>
           <div className="text-xs text-slate-400">
-            Actual recorded time in progress
+            Total active hours &amp; minutes spent
           </div>
         </div>
 
-        {/* Total Delay Indicator */}
+        {/* Total Delay Indicator: 00h 00m */}
         <div
           className={`border rounded-xl p-4 space-y-2 ${
             isDelayed
@@ -309,7 +363,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
               isDelayed ? 'text-red-400' : 'text-emerald-400'
             }`}
           >
-            {isDelayed ? `+${formatDuration(metrics.totalDelaySeconds)}` : '0s'}
+            {isDelayed ? `+${formatContainerDuration(metrics.totalDelaySeconds)}` : '00h 00m'}
           </div>
           <div className="text-xs opacity-80">
             {isDelayed ? 'Spent time exceeds allocation' : 'On or ahead of schedule'}
@@ -317,16 +371,58 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
         </div>
       </div>
 
-      {/* 3. Sub-Folders Showcase (if any) */}
-      {childContainers.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-blue-400" />
-              <span>Sub-Folders ({childContainers.length})</span>
-            </h2>
-          </div>
+      {/* 3. Sub-Folders Showcase & Inline Quick-Add */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
+            <Layers className="w-4 h-4 text-blue-400" />
+            <span>Sub-Folders ({childContainers.length})</span>
+          </h2>
 
+          {!showAddFolderInput ? (
+            <button
+              onClick={() => setShowAddFolderInput(true)}
+              className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 font-medium"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Sub-Folder</span>
+            </button>
+          ) : null}
+        </div>
+
+        {/* Inline Quick Add Sub-Folder Row (Zero Dialogs!) */}
+        {showAddFolderInput && (
+          <form
+            onSubmit={handleQuickAddFolder}
+            className="flex items-center gap-2 p-3 bg-slate-950 border border-blue-500/50 rounded-xl text-xs"
+          >
+            <Folder className="w-4 h-4 text-blue-400 shrink-0" />
+            <input
+              type="text"
+              value={quickFolderTitle}
+              onChange={(e) => setQuickFolderTitle(e.target.value)}
+              placeholder="Sub-folder name... (press Enter to create)"
+              className="bg-transparent flex-1 text-slate-100 focus:outline-hidden text-xs"
+              autoFocus
+            />
+            <button
+              type="submit"
+              disabled={!quickFolderTitle.trim()}
+              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-medium transition"
+            >
+              Add Folder
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddFolderInput(false)}
+              className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-400 hover:bg-slate-700"
+            >
+              Cancel
+            </button>
+          </form>
+        )}
+
+        {childContainers.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {childContainers.map((child) => {
               const childMetrics = getContainerMetrics(child.id);
@@ -334,16 +430,46 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
                 <div
                   key={child.id}
                   onClick={() => setSelectedId(child.id)}
-                  className="group bg-slate-900/60 hover:bg-slate-800/60 border border-slate-800 rounded-xl p-4 cursor-pointer transition-all hover:border-slate-700 shadow-xs"
+                  className={`group bg-slate-900/60 hover:bg-slate-800/60 border rounded-xl p-4 cursor-pointer transition-all shadow-xs ${
+                    child.isDeleted
+                      ? 'border-red-900/40 bg-red-950/20'
+                      : 'border-slate-800 hover:border-slate-700'
+                  }`}
                 >
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Folder className="w-4 h-4 text-blue-400 shrink-0" />
-                      <span className="font-semibold text-slate-200 text-sm truncate">
+                      <Folder
+                        className={`w-4 h-4 shrink-0 ${
+                          child.isDeleted ? 'text-red-400' : 'text-blue-400'
+                        }`}
+                      />
+                      <span
+                        className={`font-semibold text-sm truncate ${
+                          child.isDeleted
+                            ? 'line-through text-red-400/70 decoration-red-400/90 italic'
+                            : 'text-slate-200'
+                        }`}
+                      >
                         {child.title}
                       </span>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-blue-400 transition-colors shrink-0" />
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {child.isDeleted ? (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            restoreContainer(child.id);
+                          }}
+                          className="p-1 rounded hover:bg-emerald-500/20 text-emerald-400"
+                          title="Restore folder"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                      ) : (
+                        <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-blue-400 transition-colors" />
+                      )}
+                    </div>
                   </div>
 
                   <p className="text-xs text-slate-400 line-clamp-1 mb-3">
@@ -355,47 +481,84 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
                       {childMetrics.completedTasks}/{childMetrics.totalTasks} done
                     </span>
                     <span className="text-blue-400">
-                      {formatDuration(childMetrics.totalTimeSpentSeconds, false)}
+                      {formatContainerDuration(childMetrics.totalTimeSpentSeconds)}
                     </span>
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* 4. Tasks Table / List */}
+      {/* 4. Tasks Table & Inline Quick-Entry Row (Single Place to Create!) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
             <Clock className="w-4 h-4 text-blue-400" />
             <span>Tasks ({directTasks.length})</span>
           </h2>
-
-          <button
-            onClick={() => onOpenNewModal('task', container.id)}
-            className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 font-medium"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Task</span>
-          </button>
         </div>
 
+        {/* INLINE QUICK TASK ADD ROW: No dialogs! Type title and hit Enter (Created in DRAFT) */}
+        <form
+          onSubmit={handleQuickAddTask}
+          className="flex flex-wrap items-center gap-2.5 p-3 bg-slate-950/80 border border-slate-800 rounded-xl text-xs"
+        >
+          <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+            <Plus className="w-4 h-4 text-blue-400 shrink-0" />
+            <input
+              type="text"
+              value={quickTaskTitle}
+              onChange={(e) => setQuickTaskTitle(e.target.value)}
+              placeholder="Add task title in Draft... (press Enter)"
+              className="bg-transparent flex-1 text-slate-100 placeholder:text-slate-500 focus:outline-hidden text-xs"
+            />
+          </div>
+
+          {/* Inline Estimate Config: Hours and Mins */}
+          <div className="flex items-center gap-2 text-slate-400 font-mono">
+            <span>Allocated:</span>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={quickTaskHours || ''}
+              onChange={(e) => setQuickTaskHours(Math.max(0, parseInt(e.target.value) || 0))}
+              placeholder="0"
+              className="w-12 bg-slate-900 border border-slate-800 rounded px-1.5 py-1 text-center text-xs text-slate-200"
+              title="Hours"
+            />
+            <span>h</span>
+            <input
+              type="number"
+              min="0"
+              max="59"
+              value={quickTaskMins || ''}
+              onChange={(e) => setQuickTaskMins(Math.max(0, parseInt(e.target.value) || 0))}
+              placeholder="0"
+              className="w-12 bg-slate-900 border border-slate-800 rounded px-1.5 py-1 text-center text-xs text-slate-200"
+              title="Minutes"
+            />
+            <span>m</span>
+          </div>
+
+          <button
+            type="submit"
+            disabled={!quickTaskTitle.trim()}
+            className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:pointer-events-none text-white font-medium transition"
+          >
+            Create Task
+          </button>
+        </form>
+
         {directTasks.length === 0 ? (
-          <div className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-8 text-center space-y-3">
+          <div className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-8 text-center space-y-2">
             <Clock className="w-8 h-8 text-slate-600 mx-auto" />
             <div className="text-sm font-medium text-slate-300">No tasks in this folder yet</div>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              Create a task to begin tracking work intervals, estimated times, and live chronological notes.
+              Type in the box above to immediately add your first task in Draft.
             </p>
-            <button
-              onClick={() => onOpenNewModal('task', container.id)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Create First Task</span>
-            </button>
           </div>
         ) : (
           <div className="bg-slate-900/80 border border-slate-800 rounded-xl overflow-hidden divide-y divide-slate-800/80">
@@ -414,40 +577,51 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
                 <div
                   key={task.id}
                   onClick={() => setSelectedId(task.id)}
-                  className="p-3.5 hover:bg-slate-800/40 cursor-pointer transition flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                  className={`p-3.5 hover:bg-slate-800/40 cursor-pointer transition flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs ${
+                    task.isDeleted ? 'bg-red-950/20' : ''
+                  }`}
                 >
                   {/* Left: Status Icon & Title */}
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (task.state === 'In Progress') {
-                          setTaskState(task.id, 'Paused');
-                        } else if (task.state === 'Completed') {
-                          setTaskState(task.id, 'Ready');
-                        } else {
-                          setTaskState(task.id, 'In Progress');
-                        }
-                      }}
-                      className="p-1 rounded-md hover:bg-slate-800 transition shrink-0"
-                      title="Quick-toggle state"
-                    >
-                      {task.state === 'In Progress' ? (
-                        <Pause className="w-4 h-4 text-blue-400" />
-                      ) : task.state === 'Completed' ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      ) : task.state === 'Paused' ? (
-                        <Play className="w-4 h-4 text-amber-400" />
-                      ) : (
-                        <Circle className="w-4 h-4 text-indigo-400" />
-                      )}
-                    </button>
+                    {!task.isDeleted ? (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (task.state === 'In Progress') {
+                            setTaskState(task.id, 'Paused');
+                          } else if (task.state === 'Completed') {
+                            setTaskState(task.id, 'Ready');
+                          } else {
+                            setTaskState(task.id, 'In Progress');
+                          }
+                        }}
+                        className="p-1 rounded-md hover:bg-slate-800 transition shrink-0"
+                        title="Quick-toggle state"
+                      >
+                        {task.state === 'In Progress' ? (
+                          <Pause className="w-4 h-4 text-blue-400" />
+                        ) : task.state === 'Completed' ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                        ) : task.state === 'Paused' ? (
+                          <Play className="w-4 h-4 text-amber-400" />
+                        ) : (
+                          <Circle className="w-4 h-4 text-indigo-400" />
+                        )}
+                      </button>
+                    ) : (
+                      <Trash2 className="w-4 h-4 text-red-400/60 shrink-0" />
+                    )}
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
+                        {/* Title: distinct strikethrough styling for soft-deleted vs completed */}
                         <span
-                          className={`font-semibold text-slate-200 truncate ${
-                            task.state === 'Completed' ? 'line-through text-slate-400' : ''
+                          className={`font-semibold truncate ${
+                            task.isDeleted
+                              ? 'line-through text-red-400/70 decoration-red-400/90 italic'
+                              : task.state === 'Completed'
+                              ? 'line-through text-slate-500 decoration-slate-500'
+                              : 'text-slate-200'
                           }`}
                         >
                           {task.title}
@@ -458,6 +632,12 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
                         >
                           {task.state}
                         </span>
+
+                        {task.isDeleted && (
+                          <span className="text-[10px] text-red-400 font-mono uppercase bg-red-950/60 px-1.5 py-0.5 rounded border border-red-900/50">
+                            Deleted
+                          </span>
+                        )}
                       </div>
 
                       {task.description && (
@@ -468,22 +648,21 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
                     </div>
                   </div>
 
-                  {/* Right: Timer stats & delay flag */}
+                  {/* Right: Time spent (hours & mins on container view), delay tag, and actions */}
                   <div className="flex items-center gap-4 shrink-0 font-mono tabular-nums text-xs">
-                    {/* Time Spent */}
                     <div className="text-right">
                       <div className="text-slate-200 font-semibold">
-                        {formatDuration(delayInfo.timeSpentSeconds)}
+                        {formatContainerDuration(delayInfo.timeSpentSeconds)}
                       </div>
                       <div className="text-[10px] text-slate-400">
-                        est. {task.allocatedMinutes}m
+                        est. {formatMinutes(task.allocatedMinutes)}
                       </div>
                     </div>
 
                     {/* Delay indicator tag */}
                     {delayInfo.isDelayed ? (
                       <span className="px-2 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-red-400 text-[10px] font-semibold">
-                        +{formatDuration(delayInfo.delaySeconds)} delayed
+                        +{formatContainerDuration(delayInfo.delaySeconds)}
                       </span>
                     ) : task.state === 'Completed' ? (
                       <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px]">
@@ -491,21 +670,50 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">
-                        {formatDuration(delayInfo.remainingSeconds)} left
+                        {formatContainerDuration(delayInfo.remainingSeconds)} left
                       </span>
                     )}
 
-                    {/* Actions */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDeleteConfirm({ entity: task, type: 'task' });
-                      }}
-                      className="p-1.5 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition"
-                      title="Delete task"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {/* Actions: Soft-delete or Restore/Permanent */}
+                    {task.isDeleted ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            restoreTask(task.id);
+                          }}
+                          className="p-1 rounded hover:bg-emerald-500/20 text-emerald-400 transition"
+                          title="Restore task (resets to Ready state)"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            permanentDeleteTask(task.id);
+                          }}
+                          className="p-1 rounded hover:bg-red-500/20 text-red-400 transition"
+                          title="Permanently remove task"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (task.state === 'Draft') {
+                            permanentDeleteTask(task.id);
+                          } else {
+                            softDeleteTask(task.id);
+                          }
+                        }}
+                        className="p-1.5 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition"
+                        title={task.state === 'Draft' ? 'Delete draft permanently' : 'Delete task (soft-delete)'}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );

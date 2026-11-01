@@ -14,7 +14,7 @@ export function computeTaskTimeSpent(task: TaskEntity, nowMs: number = Date.now(
   for (const interval of task.intervals) {
     if (typeof interval.end === 'number') {
       totalMs += Math.max(0, interval.end - interval.start);
-    } else if (task.state === 'In Progress') {
+    } else if (task.state === 'In Progress' && !task.isDeleted) {
       totalMs += Math.max(0, nowMs - interval.start);
     }
   }
@@ -61,7 +61,7 @@ export function computeTaskDelay(task: TaskEntity, nowMs: number = Date.now()): 
 }
 
 /**
- * Formats seconds into digital stopwatch format: "HH:MM:SS"
+ * Formats seconds into digital stopwatch format: "HH:MM:SS" (00:00:00)
  */
 export function formatStopwatch(totalSeconds: number): string {
   const safeSec = Math.max(0, Math.floor(totalSeconds));
@@ -77,34 +77,60 @@ export function formatStopwatch(totalSeconds: number): string {
 }
 
 /**
- * Formats seconds into human-readable compact duration: "1h 24m 10s" or "45m"
+ * Formats time at the TASK level with seconds included:
+ * "00h 00m 00s" (0hrs, 0mins, 0secs are NOT omitted).
  */
-export function formatDuration(totalSeconds: number, includeSeconds = true): string {
+export function formatTaskDuration(totalSeconds: number): string {
   const safeSec = Math.max(0, Math.floor(totalSeconds));
   const hours = Math.floor(safeSec / 3600);
   const minutes = Math.floor((safeSec % 3600) / 60);
   const seconds = safeSec % 60;
 
-  const parts: string[] = [];
-  if (hours > 0) parts.push(`${hours}h`);
-  if (minutes > 0 || (hours > 0 && !includeSeconds)) parts.push(`${minutes}m`);
-  if (includeSeconds && (seconds > 0 || parts.length === 0)) parts.push(`${seconds}s`);
+  const hh = String(hours).padStart(2, '0');
+  const mm = String(minutes).padStart(2, '0');
+  const ss = String(seconds).padStart(2, '0');
 
-  return parts.length > 0 ? parts.join(' ') : '0s';
+  return `${hh}h ${mm}m ${ss}s`;
 }
 
 /**
- * Formats minutes into human-readable duration: e.g. "2h 30m"
+ * Formats time at the CONTAINER level without seconds (noise reduction):
+ * "00h 00m" (0hrs and 0mins are NOT omitted).
+ */
+export function formatContainerDuration(totalSeconds: number): string {
+  const safeSec = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safeSec / 3600);
+  const minutes = Math.floor((safeSec % 3600) / 60);
+
+  const hh = String(hours).padStart(2, '0');
+  const mm = String(minutes).padStart(2, '0');
+
+  return `${hh}h ${mm}m`;
+}
+
+/**
+ * Formats total minutes for container allocated time:
+ * "00h 00m" (0hrs and 0mins are NOT omitted).
  */
 export function formatMinutes(totalMinutes: number): string {
   const safeMin = Math.max(0, Math.floor(totalMinutes));
   const hours = Math.floor(safeMin / 60);
   const minutes = safeMin % 60;
 
-  if (hours === 0 && minutes === 0) return '0m';
-  if (hours === 0) return `${minutes}m`;
-  if (minutes === 0) return `${hours}h`;
-  return `${hours}h ${minutes}m`;
+  const hh = String(hours).padStart(2, '0');
+  const mm = String(minutes).padStart(2, '0');
+
+  return `${hh}h ${mm}m`;
+}
+
+/**
+ * Generic duration formatter for backwards compatibility
+ */
+export function formatDuration(totalSeconds: number, includeSeconds = true): string {
+  if (includeSeconds) {
+    return formatTaskDuration(totalSeconds);
+  }
+  return formatContainerDuration(totalSeconds);
 }
 
 /**
@@ -125,7 +151,7 @@ export function formatDateTime(isoOrMs: string | number): string {
 }
 
 /**
- * Formats a timestamp into relative or compact time string: "12:45 PM"
+ * Formats a timestamp into relative or compact time string: "12:45:00 PM"
  */
 export function formatTimeOnly(isoOrMs: string | number): string {
   const date = typeof isoOrMs === 'string' ? new Date(isoOrMs) : new Date(isoOrMs);

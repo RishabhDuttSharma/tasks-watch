@@ -1,7 +1,5 @@
 import { ContainerEntity, TaskEntity } from '../types';
 
-export const ROOT_CONTAINER_ID = 'root_all_work';
-
 export function createInitialSampleData(): {
   containers: Record<string, ContainerEntity>;
   tasks: Record<string, TaskEntity>;
@@ -12,18 +10,11 @@ export function createInitialSampleData(): {
   const twoHoursAgo = now - 7200 * 1000;
   const threeHoursAgo = now - 10800 * 1000;
 
+  // Multiple equal top-level containers (parentId: null)
   const containers: Record<string, ContainerEntity> = {
-    [ROOT_CONTAINER_ID]: {
-      id: ROOT_CONTAINER_ID,
-      parentId: null,
-      title: 'All Work',
-      description: 'Global workspace root container tracking all active folders, workflows, and task metrics.',
-      createdAt: new Date(threeHoursAgo).toISOString(),
-      updatedAt: new Date(now).toISOString(),
-    },
     folder_engineering: {
       id: 'folder_engineering',
-      parentId: ROOT_CONTAINER_ID,
+      parentId: null, // Top-Level Container
       title: 'Engineering & Architecture',
       description: 'Core infrastructure, database optimizations, and API security workstreams.',
       createdAt: new Date(threeHoursAgo).toISOString(),
@@ -31,7 +22,7 @@ export function createInitialSampleData(): {
     },
     folder_auth_service: {
       id: 'folder_auth_service',
-      parentId: 'folder_engineering',
+      parentId: 'folder_engineering', // Nested under Engineering
       title: 'Auth & Session Hardening',
       description: 'Sub-folder focused on PKCE token verification and session invalidation.',
       createdAt: new Date(twoHoursAgo).toISOString(),
@@ -39,7 +30,7 @@ export function createInitialSampleData(): {
     },
     folder_design: {
       id: 'folder_design',
-      parentId: ROOT_CONTAINER_ID,
+      parentId: null, // Top-Level Container
       title: 'Design System & UX',
       description: 'macOS human interface guidelines, typographic scales, and component library.',
       createdAt: new Date(threeHoursAgo).toISOString(),
@@ -47,7 +38,7 @@ export function createInitialSampleData(): {
     },
     folder_marketing: {
       id: 'folder_marketing',
-      parentId: ROOT_CONTAINER_ID,
+      parentId: null, // Top-Level Container
       title: 'Product Launch & Docs',
       description: 'Release notes, onboarding guides, and performance benchmarks.',
       createdAt: new Date(twoHoursAgo).toISOString(),
@@ -67,7 +58,6 @@ export function createInitialSampleData(): {
       intervals: [
         {
           start: now - 1420 * 1000, // 23m 40s ago
-          // currently active / open
         },
       ],
       notes: [
@@ -76,12 +66,6 @@ export function createInitialSampleData(): {
           createdAt: new Date(now - 1200 * 1000).toISOString(),
           updatedAt: new Date(now - 1200 * 1000).toISOString(),
           content: 'Inspected token validation middleware. Discovered replay vulnerability in stale session revocation.',
-        },
-        {
-          id: 'note_2',
-          createdAt: new Date(now - 450 * 1000).toISOString(),
-          updatedAt: new Date(now - 450 * 1000).toISOString(),
-          content: 'Applied HMAC signature check and added test suite covering edge cases.',
         },
       ],
       createdAt: new Date(twoHoursAgo).toISOString(),
@@ -102,14 +86,7 @@ export function createInitialSampleData(): {
           end: threeHoursAgo + 1440 * 1000, // 24 minutes (completed on time)
         },
       ],
-      notes: [
-        {
-          id: 'note_db_1',
-          createdAt: new Date(threeHoursAgo + 600 * 1000).toISOString(),
-          updatedAt: new Date(threeHoursAgo + 600 * 1000).toISOString(),
-          content: 'Ran EXPLAIN ANALYZE on query. Confirmed index reduces query latency from 140ms to 4ms.',
-        },
-      ],
+      notes: [],
       createdAt: new Date(threeHoursAgo).toISOString(),
       updatedAt: new Date(twoHoursAgo).toISOString(),
     },
@@ -147,17 +124,10 @@ export function createInitialSampleData(): {
       intervals: [
         {
           start: twoHoursAgo,
-          end: twoHoursAgo + 3120 * 1000, // 52 minutes (Delayed by 12 mins -> Red indicator test case)
+          end: twoHoursAgo + 3120 * 1000, // 52 minutes (delayed)
         },
       ],
-      notes: [
-        {
-          id: 'note_ds_1',
-          createdAt: new Date(twoHoursAgo + 1500 * 1000).toISOString(),
-          updatedAt: new Date(twoHoursAgo + 1500 * 1000).toISOString(),
-          content: 'WCAG AA contrast verified across all semantic states.',
-        },
-      ],
+      notes: [],
       createdAt: new Date(threeHoursAgo).toISOString(),
       updatedAt: new Date(twoHoursAgo + 3120 * 1000).toISOString(),
     },
@@ -177,7 +147,7 @@ export function createInitialSampleData(): {
       id: 'task_docs',
       parentId: 'folder_marketing',
       title: 'Draft Interactive Keyboard Shortcuts Guide',
-      description: 'Document Space for play/pause, Cmd+K for search, and Esc to clear selection.',
+      description: 'Document Space for play/pause and navigation shortcuts.',
       state: 'Ready',
       allocatedMinutes: 30,
       intervals: [],
