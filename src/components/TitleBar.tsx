@@ -47,9 +47,12 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onOpenDataModal }) => {
       {/* Zone 1: Brand */}
       <div className="flex items-center gap-2.5">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
-            <Clock className="w-4 h-4" />
-          </div>
+          <img
+            src="/src/assets/images/inner_arrow_icon_1793550574120.jpg"
+            alt="Through App Icon"
+            className="w-7 h-7 rounded-lg object-cover shadow-sm border border-slate-700/60"
+            referrerPolicy="no-referrer"
+          />
           <span className="font-bold text-slate-100 tracking-tight text-sm">Through</span>
         </div>
       </div>

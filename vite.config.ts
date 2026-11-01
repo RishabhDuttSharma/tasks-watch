@@ -11,12 +11,12 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg'],
+        includeAssets: ['app_icon.jpg'],
         manifest: {
           id: '/',
-          name: 'ChronoFlow — Work & Time Tracker',
-          short_name: 'ChronoFlow',
-          description: 'Precision hierarchical work and time tracker with live timers, recursive folders, and state workflows.',
+          name: 'Through — Goal & Time Tracker',
+          short_name: 'Through',
+          description: 'Precision hierarchical goal and time tracker with live timers, recursive goals, and state workflows.',
           theme_color: '#0F172A',
           background_color: '#0F172A',
           display: 'standalone',
@@ -24,10 +24,10 @@ export default defineConfig(() => {
           scope: '/',
           icons: [
             {
-              src: '/icon.svg',
-              sizes: '192x192 512x512',
-              type: 'image/svg+xml',
-              purpose: 'any',
+              src: '/app_icon.jpg',
+              sizes: '512x512',
+              type: 'image/jpeg',
+              purpose: 'any maskable',
             },
           ],
         },
