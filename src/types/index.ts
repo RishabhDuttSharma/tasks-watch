@@ -1,12 +1,30 @@
 export type TaskState = 'Draft' | 'Ready' | 'In Progress' | 'Paused' | 'Completed';
 
+export type WorkflowFilter = 'All' | TaskState;
+
+export type ItemFilter = 'active' | 'deleted' | 'all';
+
 export type ContainerIndicator = 'Draft' | 'Ready' | 'In Progress' | 'Paused' | 'Completed';
+
+export interface MediaAttachment {
+  id: string; // mediaId stored in IndexedDB (e.g. media_xyz123)
+  name: string;
+  mimeType: string;
+  size: number; // in bytes
+  createdAt: string; // ISO string
+  width?: number;
+  height?: number;
+  url?: string; // cached object URL in memory
+}
 
 export interface NoteItem {
   id: string;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
   content: string;
+  attachments?: MediaAttachment[];
+  isDeleted?: boolean;
+  deletedAt?: string;
 }
 
 export interface TimeInterval {
@@ -25,6 +43,7 @@ export interface TaskEntity {
   scheduledEnd?: string;
   intervals: TimeInterval[]; // Raw session intervals (time spent is strictly computed from these)
   notes: NoteItem[];         // Chronological notes stream
+  attachments?: MediaAttachment[]; // Media attached to task description/body
   isDeleted?: boolean;       // Soft-deleted status (strikethrough)
   deletedAt?: string;
   createdAt: string;
@@ -36,6 +55,7 @@ export interface ContainerEntity {
   parentId: string | null;  // null for Top-Level Containers
   title: string;
   description: string;
+  attachments?: MediaAttachment[]; // Media attached to container/goal
   isDraft?: boolean;         // Creation / draft state
   isDeleted?: boolean;       // Soft-deleted status (strikethrough)
   deletedAt?: string;

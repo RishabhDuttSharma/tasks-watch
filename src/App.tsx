@@ -5,13 +5,9 @@ import { Sidebar } from './components/Sidebar';
 import { DetailPane } from './components/DetailPane';
 import { ConflictModal } from './components/Modals/ConflictModal';
 import { PauseCascadeModal } from './components/Modals/PauseCascadeModal';
-import { DataModal } from './components/Modals/DataModal';
 
 const ChronoFlowContent: React.FC = () => {
   const { selectedId, tasks, setTaskState } = useWorkspace();
-
-  // Data backup / restore modal
-  const [dataModalMode, setDataModalMode] = useState<'export' | 'import' | null>(null);
 
   // Global Keyboard Shortcuts
   useEffect(() => {
@@ -45,7 +41,7 @@ const ChronoFlowContent: React.FC = () => {
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-slate-950 text-slate-100 font-sans select-none">
       {/* 1. macOS Titlebar */}
-      <TitleBar onOpenDataModal={(mode) => setDataModalMode(mode)} />
+      <TitleBar />
 
       {/* 2. Main Split Area */}
       <div className="flex-1 flex overflow-hidden">
@@ -61,12 +57,6 @@ const ChronoFlowContent: React.FC = () => {
       {/* Interactive Flow Modals */}
       <ConflictModal />
       <PauseCascadeModal />
-
-      <DataModal
-        isOpen={dataModalMode !== null}
-        mode={dataModalMode || 'export'}
-        onClose={() => setDataModalMode(null)}
-      />
     </div>
   );
 };

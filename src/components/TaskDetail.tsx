@@ -18,8 +18,10 @@ import {
   Sparkles,
   Copy,
 } from 'lucide-react';
-import { TaskEntity, TaskState } from '../types';
+import { TaskEntity, TaskState, MediaAttachment } from '../types';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { MediaGallery } from './MediaGallery';
+import { compressImageToWebP, saveMediaBlob } from '../utils/mediaStorage';
 import {
   formatStopwatch,
   formatTaskDuration,
@@ -45,6 +47,12 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
     addNote,
     updateNote,
     deleteNote,
+    restoreNote,
+    permanentDeleteNote,
+    addAttachmentToTask,
+    removeAttachmentFromTask,
+    addAttachmentToNote,
+    removeAttachmentFromNote,
     now,
   } = useWorkspace();
 
@@ -64,9 +72,78 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
 
   // Notes state
   const [newNoteContent, setNewNoteContent] = useState('');
+  const [newNoteAttachments, setNewNoteAttachments] = useState<MediaAttachment[]>([]);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteContent, setEditingNoteContent] = useState('');
+  const [editingNoteAttachments, setEditingNoteAttachments] = useState<MediaAttachment[]>([]);
   const [notesSortOrder, setNotesSortOrder] = useState<'asc' | 'desc'>('asc');
+
+  // Clipboard Paste handler for task description
+  const handlePasteImageToTask = async (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.startsWith('image/')) {
+        const file = items[i].getAsFile();
+        if (file) {
+          e.preventDefault();
+          try {
+            const { blob, width, height, name } = await compressImageToWebP(file);
+            const mediaId = `media_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+            await saveMediaBlob(mediaId, blob, name, blob.type || 'image/webp');
+            const url = URL.createObjectURL(blob);
+            addAttachmentToTask(task.id, {
+              id: mediaId,
+              name: name || 'Pasted screenshot',
+              mimeType: blob.type || 'image/webp',
+              size: blob.size,
+              createdAt: new Date().toISOString(),
+              width,
+              height,
+              url,
+            });
+          } catch (err) {
+            console.error('Failed to paste image:', err);
+          }
+        }
+      }
+    }
+  };
+
+  // Clipboard Paste handler for notes
+  const handlePasteImageToNote = async (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.startsWith('image/')) {
+        const file = items[i].getAsFile();
+        if (file) {
+          e.preventDefault();
+          try {
+            const { blob, width, height, name } = await compressImageToWebP(file);
+            const mediaId = `media_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+            await saveMediaBlob(mediaId, blob, name, blob.type || 'image/webp');
+            const url = URL.createObjectURL(blob);
+            setNewNoteAttachments((prev) => [
+              ...prev,
+              {
+                id: mediaId,
+                name: name || 'Pasted screenshot',
+                mimeType: blob.type || 'image/webp',
+                size: blob.size,
+                createdAt: new Date().toISOString(),
+                width,
+                height,
+                url,
+              },
+            ]);
+          } catch (err) {
+            console.error('Failed to paste note image:', err);
+          }
+        }
+      }
+    }
+  };
 
   // Show session logs drawer
   const [showSessionLogs, setShowSessionLogs] = useState(false);
@@ -88,6 +165,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
     setNewNoteContent('');
     setEditingNoteId(null);
     setEditingNoteContent('');
+    setEditingNoteAttachments([]);
 
     // Immediately move cursor to title input for newly created draft items
     if (task.state === 'Draft' && !task.isDeleted) {
@@ -139,16 +217,19 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
 
   const handleAddNote = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newNoteContent.trim()) return;
-    addNote(task.id, newNoteContent);
+    if (!newNoteContent.trim() && newNoteAttachments.length === 0) return;
+    addNote(task.id, newNoteContent, newNoteAttachments);
     setNewNoteContent('');
+    setNewNoteAttachments([]);
   };
 
   const handleSaveNoteEdit = (noteId: string) => {
-    if (!editingNoteContent.trim()) return;
-    updateNote(task.id, noteId, editingNoteContent);
+    // A note without text and image should not exist
+    if (!editingNoteContent.trim() && editingNoteAttachments.length === 0) return;
+    updateNote(task.id, noteId, editingNoteContent.trim(), editingNoteAttachments);
     setEditingNoteId(null);
     setEditingNoteContent('');
+    setEditingNoteAttachments([]);
   };
 
   const sortedNotes = [...(task.notes || [])].sort((a, b) => {
@@ -370,122 +451,86 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
             MODE 2: ACTIVE WORK ITEM (Ready, In Progress, Paused, Completed, Deleted)
            ========================================================================= */
         <div className="bg-slate-900/80 border border-slate-800/80 rounded-xl p-6 shadow-sm space-y-5">
-          {/* Row 1: Title, Description & Action Toolbar */}
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-2 flex-1 min-w-0">
-              {/* Click-to-edit Title directly on field (Zero edit icons) */}
-              {isEditingTitle ? (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={editedTitle}
-                    onChange={(e) => setEditedTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        updateTask(task.id, { title: editedTitle.trim() || task.title });
-                        setIsEditingTitle(false);
-                      } else if (e.key === 'Escape') {
-                        setEditedTitle(task.title);
-                        setIsEditingTitle(false);
-                      }
-                    }}
-                    onBlur={() => {
-                      updateTask(task.id, { title: editedTitle.trim() || task.title });
-                      setIsEditingTitle(false);
-                    }}
-                    placeholder="Action title..."
-                    className="w-full bg-slate-950 border border-blue-500 rounded-lg px-3 py-1.5 text-xl md:text-2xl font-bold text-slate-100 focus:outline-hidden"
-                    autoFocus
-                  />
-                </div>
-              ) : (
-                <h1
-                  onClick={() => {
-                    if (!task.isDeleted) {
-                      setIsEditingTitle(true);
-                    }
-                  }}
-                  className={`text-xl md:text-2xl font-bold tracking-tight leading-snug cursor-pointer hover:bg-slate-800/40 rounded-lg px-2 -mx-2 py-0.5 transition ${
-                    task.isDeleted
-                      ? 'line-through text-red-400/70 decoration-red-400/90 italic cursor-default'
-                      : task.state === 'Completed'
-                      ? 'line-through text-slate-400 decoration-slate-500'
-                      : 'text-slate-100'
-                  }`}
-                  title={task.isDeleted ? undefined : 'Click to edit title'}
-                >
-                  {task.title || 'Untitled Action'}
-                </h1>
-              )}
+          {/* Row 1: Stepper on Left and Action Toolbar on Right (single line, no wrapping) */}
+          <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
+            {/* Workflow Stepper */}
+            <div className="flex items-center gap-1.5 p-1 bg-slate-950 border border-slate-800 rounded-lg text-xs font-medium">
+              {/* Step 1: Draft */}
+              <span
+                className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
+                  task.state === 'Draft'
+                    ? 'bg-slate-700 text-slate-100 shadow-xs'
+                    : 'text-slate-500'
+                }`}
+              >
+                <FileText className="w-3 h-3" />
+                <span>Draft</span>
+              </span>
 
-              {/* Click-to-edit Description directly on field (Zero edit icons) */}
-              {isEditingDesc ? (
-                <div className="space-y-1.5">
-                  <textarea
-                    value={editedDesc}
-                    onChange={(e) => setEditedDesc(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') {
-                        setEditedDesc(task.description);
-                        setIsEditingDesc(false);
-                      }
-                    }}
-                    onBlur={() => {
-                      updateTask(task.id, { description: editedDesc.trim() });
-                      setIsEditingDesc(false);
-                    }}
-                    placeholder="Action details, context, and expectations..."
-                    rows={2}
-                    className="w-full bg-slate-950 border border-blue-500 rounded-lg p-2.5 text-xs text-slate-300 focus:outline-hidden resize-y"
-                    autoFocus
-                  />
-                  <div className="text-[11px] text-slate-500">
-                    Click outside to save · Esc to cancel
-                  </div>
-                </div>
-              ) : (
-                <div
-                  onClick={() => {
-                    if (!task.isDeleted) {
-                      setIsEditingDesc(true);
-                    }
-                  }}
-                  className="cursor-pointer hover:bg-slate-800/40 rounded-lg p-2 -m-2 transition"
-                  title={task.isDeleted ? undefined : 'Click to edit description'}
-                >
-                  {task.description ? (
-                    <p className="text-xs text-slate-400 leading-relaxed max-w-4xl whitespace-pre-wrap">
-                      {task.description}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-slate-500 italic">
-                      Click to add description...
-                    </p>
-                  )}
-                </div>
-              )}
+              <ArrowRight className="w-3 h-3 text-slate-700" />
 
-              {/* Status indicator when in trash */}
-              {task.isDeleted && (
-                <div className="flex items-center gap-2 pt-1 text-xs">
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-medium bg-red-500/15 text-red-400 border-red-500/30">
-                    [In Trash]
-                  </span>
-                  <span className="text-slate-500">•</span>
-                  <span className="text-slate-300">
-                    This action is deleted and present in the trash.
-                  </span>
-                </div>
-              )}
+              {/* Step 2: Ready */}
+              <span
+                className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
+                  task.state === 'Ready'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : task.state === 'Draft'
+                    ? 'text-slate-500'
+                    : 'text-indigo-400/80'
+                }`}
+              >
+                <span>Ready</span>
+              </span>
+
+              <ArrowRight className="w-3 h-3 text-slate-700" />
+
+              {/* Step 3: In Progress / Paused */}
+              <span
+                className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
+                  task.state === 'In Progress'
+                    ? 'bg-blue-600 text-white shadow-xs animate-pulse'
+                    : task.state === 'Paused'
+                    ? 'bg-amber-600 text-white shadow-xs'
+                    : ['Completed'].includes(task.state)
+                    ? 'text-blue-400/70'
+                    : 'text-slate-500'
+                }`}
+              >
+                {task.state === 'Paused' ? (
+                  <>
+                    <Pause className="w-3 h-3" />
+                    <span>Paused</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3 h-3" />
+                    <span>In Progress</span>
+                  </>
+                )}
+              </span>
+
+              <ArrowRight className="w-3 h-3 text-slate-700" />
+
+              {/* Step 4: Completed */}
+              <span
+                className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
+                  task.state === 'Completed'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-500'
+                }`}
+              >
+                <CheckCircle2 className="w-3 h-3" />
+                <span>Completed</span>
+              </span>
             </div>
 
-            {/* Action Toolbar on Right: Clone (Ready/Active only), Direct Delete (No confirmation) */}
+            {/* Action Toolbar on Right: Clone & Delete */}
             <div className="flex items-center gap-2 shrink-0">
               {task.isDeleted ? (
                 <>
                   <button
                     onClick={() => restoreTask(task.id)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition text-xs shadow-xs"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition text-xs shadow-xs cursor-pointer"
                     title="Restore action (→ Ready)"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -493,7 +538,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                   </button>
                   <button
                     onClick={() => permanentDeleteTask(task.id)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-medium transition text-xs shadow-xs"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-medium transition text-xs shadow-xs cursor-pointer"
                     title="Permanently remove action from workspace"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -502,20 +547,20 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                 </>
               ) : (
                 <>
-                  {/* Clone Action Button - Visible because item is saved / ready / active */}
+                  {/* Clone Action Button */}
                   <button
                     onClick={() => cloneTask(task.id)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-blue-600/20 text-slate-400 hover:text-blue-300 border border-slate-800 transition text-xs font-medium shrink-0"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-blue-600/20 text-slate-400 hover:text-blue-300 border border-slate-800 transition text-xs font-medium shrink-0 cursor-pointer"
                     title="Clone action (copies title with CLONE prefix, description, and allocated time)"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     <span>Clone</span>
                   </button>
 
-                  {/* Direct Delete Button - NO Confirmation prompt */}
+                  {/* Direct Delete Button */}
                   <button
                     onClick={() => softDeleteTask(task.id)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-800 transition text-xs font-medium shrink-0"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-800 transition text-xs font-medium shrink-0 cursor-pointer"
                     title="Delete action"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -526,109 +571,125 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
             </div>
           </div>
 
-          {/* Row 2: Workflow Stepper */}
-          {!task.isDeleted && (
-            <div className="pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-4">
+          {/* Row 2: Full-width box containing Title, Description, and Images container */}
+          <div className="space-y-4 w-full">
+            {/* Click-to-edit Title directly on field (Zero edit icons) */}
+            {isEditingTitle ? (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400 font-medium">Workflow:</span>
+                <input
+                  type="text"
+                  value={editedTitle}
+                  onChange={(e) => setEditedTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      updateTask(task.id, { title: editedTitle.trim() || task.title });
+                      setIsEditingTitle(false);
+                    } else if (e.key === 'Escape') {
+                      setEditedTitle(task.title);
+                      setIsEditingTitle(false);
+                    }
+                  }}
+                  onBlur={() => {
+                    updateTask(task.id, { title: editedTitle.trim() || task.title });
+                    setIsEditingTitle(false);
+                  }}
+                  placeholder="Action title..."
+                  className="w-full bg-slate-950 border border-blue-500 rounded-lg px-3 py-1.5 text-xl md:text-2xl font-bold text-slate-100 focus:outline-hidden"
+                  autoFocus
+                />
+              </div>
+            ) : (
+              <h1
+                onClick={() => {
+                  if (!task.isDeleted) {
+                    setIsEditingTitle(true);
+                  }
+                }}
+                className={`text-xl md:text-2xl font-bold tracking-tight leading-snug cursor-pointer hover:text-blue-300 py-0.5 transition ${
+                  task.isDeleted
+                    ? 'line-through text-red-400/70 decoration-red-400/90 italic cursor-default'
+                    : task.state === 'Completed'
+                    ? 'line-through text-slate-400 decoration-slate-500'
+                    : 'text-slate-100'
+                }`}
+                title={task.isDeleted ? undefined : 'Click to edit title'}
+              >
+                {task.title || 'Untitled Action'}
+              </h1>
+            )}
 
-                <div className="flex items-center gap-1.5 p-1 bg-slate-950 border border-slate-800 rounded-lg text-xs font-medium">
-                  {/* Step 1: Draft */}
-                  <span
-                    className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
-                      task.state === 'Draft'
-                        ? 'bg-slate-700 text-slate-100 shadow-xs'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    <FileText className="w-3 h-3" />
-                    <span>Draft</span>
-                  </span>
-
-                  <ArrowRight className="w-3 h-3 text-slate-700" />
-
-                  {/* Step 2: Ready */}
-                  <span
-                    className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
-                      task.state === 'Ready'
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : task.state === 'Draft'
-                        ? 'text-slate-500'
-                        : 'text-indigo-400/80'
-                    }`}
-                  >
-                    <span>Ready</span>
-                  </span>
-
-                  <ArrowRight className="w-3 h-3 text-slate-700" />
-
-                  {/* Step 3: In Progress / Paused */}
-                  <span
-                    className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
-                      task.state === 'In Progress'
-                        ? 'bg-blue-600 text-white shadow-xs animate-pulse'
-                        : task.state === 'Paused'
-                        ? 'bg-amber-600 text-white shadow-xs'
-                        : ['Completed'].includes(task.state)
-                        ? 'text-blue-400/70'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    {task.state === 'Paused' ? (
-                      <>
-                        <Pause className="w-3 h-3" />
-                        <span>Paused</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3 h-3" />
-                        <span>In Progress</span>
-                      </>
-                    )}
-                  </span>
-
-                  <ArrowRight className="w-3 h-3 text-slate-700" />
-
-                  {/* Step 4: Completed */}
-                  <span
-                    className={`px-2.5 py-1 rounded-md flex items-center gap-1 ${
-                      task.state === 'Completed'
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>Completed</span>
-                  </span>
+            {/* Click-to-edit Description */}
+            {isEditingDesc ? (
+              <div className="space-y-1.5">
+                <textarea
+                  value={editedDesc}
+                  onChange={(e) => setEditedDesc(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setEditedDesc(task.description);
+                      setIsEditingDesc(false);
+                    }
+                  }}
+                  onBlur={() => {
+                    updateTask(task.id, { description: editedDesc.trim() });
+                    setIsEditingDesc(false);
+                  }}
+                  onPaste={handlePasteImageToTask}
+                  placeholder="Action details, context, and expectations (paste screenshots with Ctrl+V)..."
+                  rows={2}
+                  className="w-full bg-slate-950 border border-blue-500 rounded-lg p-2.5 text-xs text-slate-300 focus:outline-hidden resize-y"
+                  autoFocus
+                />
+                <div className="text-[11px] text-slate-500">
+                  Click outside to save · Esc to cancel · Paste images directly (Ctrl+V)
                 </div>
               </div>
-
-              {/* Status Context Hint */}
-              <div className="text-xs text-slate-400">
-                {task.state === 'Ready' && (
-                  <span className="text-indigo-400/90 font-medium">
-                    Ready · Click "Start Working" to begin timer
-                  </span>
-                )}
-                {task.state === 'In Progress' && (
-                  <span className="text-blue-400 font-medium flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-                    Active work in progress
-                  </span>
-                )}
-                {task.state === 'Paused' && (
-                  <span className="text-amber-400/90 font-medium">
-                    Work paused · Click "Resume Working" to continue
-                  </span>
-                )}
-                {task.state === 'Completed' && (
-                  <span className="text-emerald-400/90 font-medium">
-                    Action successfully completed
-                  </span>
+            ) : (
+              <div
+                onClick={() => {
+                  if (!task.isDeleted) {
+                    setIsEditingDesc(true);
+                  }
+                }}
+                className="w-full rounded-lg p-3 bg-slate-950/40 border border-slate-800/60 hover:border-slate-700 hover:bg-slate-950/70 transition cursor-pointer"
+                title={task.isDeleted ? undefined : 'Click to edit description'}
+              >
+                {task.description ? (
+                  <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">
+                    {task.description}
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-500 italic">
+                    Click to add description...
+                  </p>
                 )}
               </div>
+            )}
+
+            {/* Description Images Container - with distinct spacing and identical side margins */}
+            <div className="w-full p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80">
+              <MediaGallery
+                attachments={task.attachments || []}
+                onAddAttachment={(att) => addAttachmentToTask(task.id, att)}
+                onRemoveAttachment={(attId) => removeAttachmentFromTask(task.id, attId)}
+                readOnly={task.isDeleted}
+                label="Description Attachments & Screenshots"
+              />
             </div>
-          )}
+
+            {/* Status indicator when in trash */}
+            {task.isDeleted && (
+              <div className="flex items-center gap-2 pt-1 text-xs">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-medium bg-red-500/15 text-red-400 border-red-500/30">
+                  [In Trash]
+                </span>
+                <span className="text-slate-500">•</span>
+                <span className="text-slate-300">
+                  This action is deleted and present in the trash.
+                </span>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1008,19 +1069,33 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
         </div>
 
         {/* Note Composer */}
-        <form onSubmit={handleAddNote} className="space-y-2">
+        <form onSubmit={handleAddNote} className="space-y-3">
           <textarea
             value={newNoteContent}
             onChange={(e) => setNewNoteContent(e.target.value)}
-            placeholder="Log thoughts, updates, blockers, or milestones as you work..."
+            onPaste={handlePasteImageToNote}
+            placeholder="Log thoughts, updates, blockers, or paste screenshots directly (Ctrl+V)..."
             rows={2}
             className="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-hidden focus:border-blue-500 transition resize-y"
           />
-          <div className="flex justify-end">
+
+          {/* Note attachments area (always present to browse 1st through N images) */}
+          <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80">
+            <MediaGallery
+              attachments={newNoteAttachments}
+              onAddAttachment={(att) => setNewNoteAttachments((prev) => [...prev, att])}
+              onRemoveAttachment={(attId) =>
+                setNewNoteAttachments((prev) => prev.filter((a) => a.id !== attId))
+              }
+              label="Attached to Note"
+            />
+          </div>
+
+          <div className="flex items-center justify-end">
             <button
               type="submit"
-              disabled={!newNoteContent.trim()}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-medium transition"
+              disabled={!newNoteContent.trim() && newNoteAttachments.length === 0}
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-medium transition cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Note</span>
@@ -1036,13 +1111,53 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
         ) : (
           <div className="space-y-3 relative before:absolute before:left-3.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-800/80">
             {sortedNotes.map((note) => {
+              if (note.isDeleted) {
+                const displayText = note.content && note.content.trim() ? note.content.trim() : 'deleted note';
+                return (
+                  <div key={note.id} className="relative pl-8 text-xs group">
+                    <div className="absolute left-2.5 top-2.5 -translate-x-1/2 w-2 h-2 rounded-full bg-red-500/50 border-2 border-slate-900" />
+                    <div className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-slate-950/40 border border-slate-800/60 hover:border-slate-700 transition text-[11px]">
+                      <div className="flex items-center gap-2 min-w-0 flex-1 mr-2">
+                        <span className="line-through italic truncate text-slate-500">
+                          {displayText}
+                        </span>
+                        <span className="text-[10px] text-red-400/80 border border-red-500/20 bg-red-500/10 px-1.5 py-0.5 rounded font-mono shrink-0">
+                          deleted
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => restoreNote(task.id, note.id)}
+                          className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-400 hover:text-emerald-300 text-[10px] font-medium transition cursor-pointer"
+                          title="Restore note"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Restore</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => permanentDeleteNote(task.id, note.id)}
+                          className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-red-500/20 text-slate-400 hover:text-red-400 text-[10px] font-medium transition cursor-pointer"
+                          title="Permanently remove note"
+                        >
+                          <X className="w-3 h-3" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
               const isEditing = editingNoteId === note.id;
 
               return (
                 <div key={note.id} className="relative pl-8 text-xs group">
                   <div className="absolute left-2.5 top-2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-blue-500 border-2 border-slate-900" />
 
-                  <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-3.5 space-y-2 transition group-hover:border-slate-700">
+                  <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-3.5 space-y-2.5 transition group-hover:border-slate-700">
                     <div className="flex items-center justify-between text-slate-400 text-[11px]">
                       <span className="font-mono">
                         {formatDateTime(note.createdAt)}
@@ -1055,8 +1170,9 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                             onClick={() => {
                               setEditingNoteId(note.id);
                               setEditingNoteContent(note.content);
+                              setEditingNoteAttachments(note.attachments || []);
                             }}
-                            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200"
+                            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer"
                             title="Edit note"
                           >
                             <Edit2 className="w-3 h-3" />
@@ -1064,7 +1180,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                         )}
                         <button
                           onClick={() => deleteNote(task.id, note.id)}
-                          className="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400"
+                          className="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 cursor-pointer"
                           title="Delete note"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -1073,34 +1189,87 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                     </div>
 
                     {isEditing ? (
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         <textarea
                           value={editingNoteContent}
                           onChange={(e) => setEditingNoteContent(e.target.value)}
                           rows={2}
+                          placeholder="Note text..."
                           className="w-full bg-slate-900 border border-blue-500 rounded p-2 text-xs text-slate-200 focus:outline-hidden"
                           autoFocus
                         />
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleSaveNoteEdit(note.id)}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
-                          >
-                            <Check className="w-3 h-3" />
-                            <span>Save</span>
-                          </button>
-                          <button
-                            onClick={() => setEditingNoteId(null)}
-                            className="px-2.5 py-1 rounded bg-slate-800 text-slate-400 text-xs hover:bg-slate-700"
-                          >
-                            Cancel
-                          </button>
+
+                        {/* Editable attachments during edit mode */}
+                        <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80">
+                          <MediaGallery
+                            attachments={editingNoteAttachments}
+                            onAddAttachment={(att) =>
+                              setEditingNoteAttachments((prev) => [...prev, att])
+                            }
+                            onRemoveAttachment={(attId) =>
+                              setEditingNoteAttachments((prev) =>
+                                prev.filter((a) => a.id !== attId)
+                              )
+                            }
+                            readOnly={false}
+                            allowDelete={true}
+                            label="Note Attachments"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => handleSaveNoteEdit(note.id)}
+                              disabled={
+                                !editingNoteContent.trim() &&
+                                editingNoteAttachments.length === 0
+                              }
+                              className="flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-medium cursor-pointer"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>Save</span>
+                            </button>
+                            <button
+                              onClick={() => {
+                                setEditingNoteId(null);
+                                setEditingNoteContent('');
+                                setEditingNoteAttachments([]);
+                              }}
+                              className="px-2.5 py-1 rounded bg-slate-800 text-slate-400 text-xs hover:bg-slate-700 cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+
+                          {!editingNoteContent.trim() &&
+                            editingNoteAttachments.length === 0 && (
+                              <span className="text-[10px] text-amber-400/90 font-medium">
+                                Note must have text or an image
+                              </span>
+                            )}
                         </div>
                       </div>
                     ) : (
-                      <p className="text-slate-200 whitespace-pre-wrap leading-relaxed">
-                        {note.content}
-                      </p>
+                      <>
+                        {note.content && (
+                          <p className="text-slate-200 whitespace-pre-wrap leading-relaxed">
+                            {note.content}
+                          </p>
+                        )}
+                        {note.attachments && note.attachments.length > 0 && (
+                          <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80 mt-2">
+                            <MediaGallery
+                              attachments={note.attachments}
+                              onAddAttachment={() => {}}
+                              onRemoveAttachment={() => {}}
+                              readOnly={true}
+                              allowDelete={false}
+                              label="Note Attachments"
+                            />
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

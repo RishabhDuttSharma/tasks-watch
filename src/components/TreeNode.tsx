@@ -20,9 +20,8 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import {
   computeTaskTimeSpent,
   computeTaskDelay,
-  formatContainerDuration,
-  formatTaskDuration,
 } from '../utils/time';
+import { containerMatchesFilter, taskMatchesFilter } from '../utils/filter';
 
 interface ContainerNodeProps {
   container: ContainerEntity;
@@ -40,14 +39,17 @@ export const ContainerNode: React.FC<ContainerNodeProps> = ({ container, depth }
     getContainerMetrics,
     createContainer,
     createTask,
-    softDeleteContainer,
     restoreContainer,
     permanentDeleteContainer,
-    showDeleted,
     searchQuery,
+    workflowFilter,
+    selectedWorkflowStates,
+    itemFilter,
   } = useWorkspace();
 
-  if (container.isDeleted && !showDeleted) {
+  const effectiveFilter = selectedWorkflowStates.length > 0 ? selectedWorkflowStates : workflowFilter;
+
+  if (!containerMatchesFilter(container, containers, tasks, effectiveFilter, itemFilter, searchQuery)) {
     return null;
   }
 
@@ -55,22 +57,17 @@ export const ContainerNode: React.FC<ContainerNodeProps> = ({ container, depth }
   const isCollapsed = collapsedContainerIds.has(container.id);
   const metrics = getContainerMetrics(container.id);
 
-  // Child containers and direct tasks
+  // Child containers and direct tasks matching current filter rules
   const childContainers = Object.values(containers).filter(
-    (c) => c.parentId === container.id && (showDeleted || !c.isDeleted)
+    (c) =>
+      c.parentId === container.id &&
+      containerMatchesFilter(c, containers, tasks, effectiveFilter, itemFilter, searchQuery)
   );
   const directTasks = Object.values(tasks).filter(
-    (t) => t.parentId === container.id && (showDeleted || !t.isDeleted)
+    (t) =>
+      t.parentId === container.id &&
+      taskMatchesFilter(t, effectiveFilter, itemFilter, searchQuery)
   );
-
-  // Filter tasks if search is active
-  const filteredTasks = searchQuery
-    ? directTasks.filter(
-        (t) =>
-          t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          t.description?.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : directTasks;
 
   const hasChildren = childContainers.length > 0 || directTasks.length > 0;
 
@@ -190,7 +187,7 @@ export const ContainerNode: React.FC<ContainerNodeProps> = ({ container, depth }
                 </span>
               )}
 
-              {/* Inline Hover Action Buttons (Zero-Dialog Instant Creation) */}
+              {/* Inline Hover Action Buttons */}
               <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5">
                 {/* 1. Instant Add Sub-Goal */}
                 <button
@@ -235,7 +232,7 @@ export const ContainerNode: React.FC<ContainerNodeProps> = ({ container, depth }
           ))}
 
           {/* Direct Tasks */}
-          {filteredTasks.map((task) => (
+          {directTasks.map((task) => (
             <TaskNode key={task.id} task={task} depth={depth + 1} />
           ))}
         </div>
@@ -254,14 +251,18 @@ export const TaskNode: React.FC<TaskNodeProps> = ({ task, depth }) => {
     selectedId,
     setSelectedId,
     setTaskState,
-    softDeleteTask,
     restoreTask,
     permanentDeleteTask,
-    showDeleted,
+    workflowFilter,
+    selectedWorkflowStates,
+    itemFilter,
+    searchQuery,
     now,
   } = useWorkspace();
 
-  if (task.isDeleted && !showDeleted) {
+  const effectiveFilter = selectedWorkflowStates.length > 0 ? selectedWorkflowStates : workflowFilter;
+
+  if (!taskMatchesFilter(task, effectiveFilter, itemFilter, searchQuery)) {
     return null;
   }
 
@@ -363,7 +364,7 @@ export const TaskNode: React.FC<TaskNodeProps> = ({ task, depth }) => {
           </div>
         ) : (
           <>
-            {/* Elapsed percentage (e.g. 0%, 72%, 105%) instead of full timestamp */}
+            {/* Elapsed percentage */}
             <span
               className={`text-[10px] font-mono tabular-nums ${
                 task.state === 'Draft'

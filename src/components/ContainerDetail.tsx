@@ -19,8 +19,10 @@ import {
   Sparkles,
   Copy,
 } from 'lucide-react';
-import { ContainerEntity, TaskEntity, TaskState } from '../types';
+import { ContainerEntity, TaskEntity, TaskState, MediaAttachment } from '../types';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { MediaGallery } from './MediaGallery';
+import { compressImageToWebP, saveMediaBlob } from '../utils/mediaStorage';
 import {
   formatContainerDuration,
   formatMinutes,
@@ -48,6 +50,8 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
     restoreTask,
     permanentDeleteTask,
     setPauseContainerConfirm,
+    addAttachmentToContainer,
+    removeAttachmentFromContainer,
     getContainerMetrics,
     getDescendantContainers,
     setTaskState,
@@ -129,6 +133,37 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
       description: editedDesc.trim(),
       isDraft: false,
     });
+  };
+
+  const handlePasteImageToContainer = async (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.startsWith('image/')) {
+        const file = items[i].getAsFile();
+        if (file) {
+          e.preventDefault();
+          try {
+            const { blob, width, height, name } = await compressImageToWebP(file);
+            const mediaId = `media_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+            await saveMediaBlob(mediaId, blob, name, blob.type || 'image/webp');
+            const url = URL.createObjectURL(blob);
+            addAttachmentToContainer(container.id, {
+              id: mediaId,
+              name: name || 'Pasted screenshot',
+              mimeType: blob.type || 'image/webp',
+              size: blob.size,
+              createdAt: new Date().toISOString(),
+              width,
+              height,
+              url,
+            });
+          } catch (err) {
+            console.error('Failed to paste container image:', err);
+          }
+        }
+      }
+    }
   };
 
   const handleQuickAddTask = (e: React.FormEvent) => {
@@ -354,13 +389,14 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
                       }
                     }}
                     onBlur={handleSaveDesc}
-                    placeholder="Goal description or milestone objectives..."
+                    onPaste={handlePasteImageToContainer}
+                    placeholder="Goal description or milestone objectives (paste screenshots with Ctrl+V)..."
                     className="w-full bg-slate-950 border border-blue-500 rounded-lg p-2.5 text-xs text-slate-300 focus:outline-hidden resize-y"
                     rows={2}
                     autoFocus
                   />
                   <div className="text-[11px] text-slate-500">
-                    Click outside to save · Esc to cancel
+                    Click outside to save · Esc to cancel · Paste images directly (Ctrl+V)
                   </div>
                 </div>
               ) : (
@@ -384,6 +420,17 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
                   )}
                 </div>
               )}
+
+              {/* Goal Attachments & Media */}
+              <div className="pt-2">
+                <MediaGallery
+                  attachments={container.attachments || []}
+                  onAddAttachment={(att) => addAttachmentToContainer(container.id, att)}
+                  onRemoveAttachment={(attId) => removeAttachmentFromContainer(container.id, attId)}
+                  readOnly={container.isDeleted}
+                  label="Goal Attachments & Resources"
+                />
+              </div>
 
               {/* Status indicator or brief In Trash message */}
               {container.isDeleted ? (

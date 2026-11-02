@@ -6,10 +6,14 @@ import {
   NoteItem,
   TaskEntity,
   TaskState,
+  WorkflowFilter,
+  ItemFilter,
+  MediaAttachment,
   WorkspaceExportData,
 } from '../types';
 import { computeTaskDelay, computeTaskTimeSpent, formatContainerDuration } from '../utils/time';
 import { createInitialSampleData } from '../utils/sampleData';
+import { deleteMediaBlob } from '../utils/mediaStorage';
 
 const LOCAL_STORAGE_KEY = 'chronoflow_workspace_v2';
 const THEME_STORAGE_KEY = 'chronoflow_theme_v1';
@@ -30,13 +34,23 @@ interface WorkspaceContextType {
   theme: 'dark' | 'light';
   showDeleted: boolean;
   collapsedContainerIds: Set<string>;
+  workflowFilter: WorkflowFilter;
+  selectedWorkflowStates: TaskState[];
+  itemFilter: ItemFilter;
 
   // Selection & UI controls
   setSelectedId: (id: string | null) => void;
   setSearchQuery: (query: string) => void;
+  setWorkflowFilter: (filter: WorkflowFilter) => void;
+  setSelectedWorkflowStates: React.Dispatch<React.SetStateAction<TaskState[]>>;
+  toggleWorkflowState: (state: TaskState) => void;
+  clearWorkflowFilters: () => void;
+  setItemFilter: (filter: ItemFilter) => void;
   toggleTheme: () => void;
   toggleShowDeleted: () => void;
   toggleContainerCollapse: (id: string) => void;
+  expandAllContainers: () => void;
+  collapseAllContainers: () => void;
 
   // Instant Inline Container & Task CRUD
   createContainer: (
@@ -73,9 +87,19 @@ interface WorkspaceContextType {
   pauseContainerTasks: (containerId: string) => void;
 
   // Chronological Notes
-  addNote: (taskId: string, content: string) => void;
-  updateNote: (taskId: string, noteId: string, content: string) => void;
+  addNote: (taskId: string, content: string, attachments?: MediaAttachment[]) => void;
+  updateNote: (taskId: string, noteId: string, content: string, attachments?: MediaAttachment[]) => void;
   deleteNote: (taskId: string, noteId: string) => void;
+  restoreNote: (taskId: string, noteId: string) => void;
+  permanentDeleteNote: (taskId: string, noteId: string) => void;
+
+  // Media Attachments
+  addAttachmentToTask: (taskId: string, attachment: MediaAttachment) => void;
+  removeAttachmentFromTask: (taskId: string, attachmentId: string) => void;
+  addAttachmentToContainer: (containerId: string, attachment: MediaAttachment) => void;
+  removeAttachmentFromContainer: (containerId: string, attachmentId: string) => void;
+  addAttachmentToNote: (taskId: string, noteId: string, attachment: MediaAttachment) => void;
+  removeAttachmentFromNote: (taskId: string, noteId: string, attachmentId: string) => void;
 
   // Computations
   getDescendantTasks: (containerId: string, includeDeleted?: boolean) => TaskEntity[];
@@ -93,6 +117,7 @@ interface WorkspaceContextType {
   // Export / Import / Reset
   exportWorkspace: () => string;
   importWorkspace: (jsonString: string) => { success: boolean; error?: string };
+  importWorkspaceData: (data: WorkspaceExportData) => void;
   resetWorkspace: () => void;
 }
 
@@ -154,6 +179,36 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return false;
     }
   });
+
+  // Filter states: workflow status & soft deletion
+  const [workflowFilter, setWorkflowFilter] = useState<WorkflowFilter>('All');
+  const [selectedWorkflowStates, setSelectedWorkflowStates] = useState<TaskState[]>([]);
+  const [itemFilter, setItemFilterState] = useState<ItemFilter>(() => {
+    try {
+      return localStorage.getItem(SHOW_DELETED_STORAGE_KEY) === 'true' ? 'all' : 'active';
+    } catch {
+      return 'active';
+    }
+  });
+
+  const toggleWorkflowState = useCallback((state: TaskState) => {
+    setSelectedWorkflowStates((prev) => {
+      const next = prev.includes(state) ? prev.filter((s) => s !== state) : [...prev, state];
+      if (next.length === 1) {
+        setWorkflowFilter(next[0]);
+      } else {
+        setWorkflowFilter('All');
+      }
+      return next;
+    });
+  }, []);
+
+  const clearWorkflowFilters = useCallback(() => {
+    setSelectedWorkflowStates([]);
+    setWorkflowFilter('All');
+    setItemFilterState('active');
+    setShowDeleted(false);
+  }, []);
 
   // Theme support
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -219,7 +274,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const toggleShowDeleted = useCallback(() => {
-    setShowDeleted((prev) => !prev);
+    setShowDeleted((prev) => {
+      const next = !prev;
+      setItemFilterState(next ? 'all' : 'active');
+      return next;
+    });
+  }, []);
+
+  const setItemFilter = useCallback((filter: ItemFilter) => {
+    setItemFilterState(filter);
+    if (filter === 'deleted' || filter === 'all') {
+      setShowDeleted(true);
+    } else {
+      setShowDeleted(false);
+    }
   }, []);
 
   const toggleContainerCollapse = useCallback((id: string) => {
@@ -233,6 +301,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return next;
     });
   }, []);
+
+  const expandAllContainers = useCallback(() => {
+    setCollapsedContainerIds(new Set());
+  }, []);
+
+  const collapseAllContainers = useCallback(() => {
+    setCollapsedContainerIds(new Set(Object.keys(containers)));
+  }, [containers]);
 
   // Traversal helpers
   const getDescendantContainers = useCallback(
@@ -1011,14 +1087,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   // Chronological Notes
-  const addNote = useCallback((taskId: string, content: string) => {
-    if (!content.trim()) return;
+  const addNote = useCallback((taskId: string, content: string, attachments?: MediaAttachment[]) => {
+    if (!content.trim() && (!attachments || attachments.length === 0)) return;
     const nowIso = new Date().toISOString();
     const newNote: NoteItem = {
       id: `note_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       createdAt: nowIso,
       updatedAt: nowIso,
       content: content.trim(),
+      attachments: attachments || [],
     };
 
     setTasks((prev) => {
@@ -1035,26 +1112,35 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, []);
 
-  const updateNote = useCallback((taskId: string, noteId: string, content: string) => {
-    if (!content.trim()) return;
-    const nowIso = new Date().toISOString();
+  const updateNote = useCallback(
+    (taskId: string, noteId: string, content: string, attachments?: MediaAttachment[]) => {
+      const nowIso = new Date().toISOString();
+      setTasks((prev) => {
+        const current = prev[taskId];
+        if (!current) return prev;
+        return {
+          ...prev,
+          [taskId]: {
+            ...current,
+            notes: current.notes.map((n) =>
+              n.id === noteId
+                ? {
+                    ...n,
+                    content: content.trim(),
+                    ...(attachments !== undefined ? { attachments } : {}),
+                    updatedAt: nowIso,
+                  }
+                : n
+            ),
+            updatedAt: nowIso,
+          },
+        };
+      });
+    },
+    []
+  );
 
-    setTasks((prev) => {
-      const current = prev[taskId];
-      if (!current) return prev;
-      return {
-        ...prev,
-        [taskId]: {
-          ...current,
-          notes: current.notes.map((n) =>
-            n.id === noteId ? { ...n, content: content.trim(), updatedAt: nowIso } : n
-          ),
-          updatedAt: nowIso,
-        },
-      };
-    });
-  }, []);
-
+  // Soft-delete note (replaces view with single line strikethrough)
   const deleteNote = useCallback((taskId: string, noteId: string) => {
     const nowIso = new Date().toISOString();
     setTasks((prev) => {
@@ -1064,8 +1150,63 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ...prev,
         [taskId]: {
           ...current,
-          notes: current.notes.filter((n) => n.id !== noteId),
+          notes: current.notes.map((n) =>
+            n.id === noteId
+              ? {
+                  ...n,
+                  isDeleted: true,
+                  deletedAt: nowIso,
+                  updatedAt: nowIso,
+                }
+              : n
+          ),
           updatedAt: nowIso,
+        },
+      };
+    });
+  }, []);
+
+  // Restore soft-deleted note
+  const restoreNote = useCallback((taskId: string, noteId: string) => {
+    const nowIso = new Date().toISOString();
+    setTasks((prev) => {
+      const current = prev[taskId];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [taskId]: {
+          ...current,
+          notes: current.notes.map((n) =>
+            n.id === noteId
+              ? {
+                  ...n,
+                  isDeleted: false,
+                  deletedAt: undefined,
+                  updatedAt: nowIso,
+                }
+              : n
+          ),
+          updatedAt: nowIso,
+        },
+      };
+    });
+  }, []);
+
+  // Permanently delete note and clean up its attachments
+  const permanentDeleteNote = useCallback((taskId: string, noteId: string) => {
+    setTasks((prev) => {
+      const current = prev[taskId];
+      if (!current) return prev;
+      const targetNote = current.notes.find((n) => n.id === noteId);
+      if (targetNote && targetNote.attachments) {
+        targetNote.attachments.forEach((att) => deleteMediaBlob(att.id).catch(() => {}));
+      }
+      return {
+        ...prev,
+        [taskId]: {
+          ...current,
+          notes: current.notes.filter((n) => n.id !== noteId),
+          updatedAt: new Date().toISOString(),
         },
       };
     });
@@ -1108,6 +1249,115 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, []);
 
+  const addAttachmentToTask = useCallback((taskId: string, attachment: MediaAttachment) => {
+    setTasks((prev) => {
+      const target = prev[taskId];
+      if (!target) return prev;
+      return {
+        ...prev,
+        [taskId]: {
+          ...target,
+          attachments: [...(target.attachments || []), attachment],
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+  }, []);
+
+  const removeAttachmentFromTask = useCallback((taskId: string, attachmentId: string) => {
+    setTasks((prev) => {
+      const target = prev[taskId];
+      if (!target) return prev;
+      return {
+        ...prev,
+        [taskId]: {
+          ...target,
+          attachments: (target.attachments || []).filter((a) => a.id !== attachmentId),
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+    deleteMediaBlob(attachmentId).catch(() => {});
+  }, []);
+
+  const addAttachmentToContainer = useCallback((containerId: string, attachment: MediaAttachment) => {
+    setContainers((prev) => {
+      const target = prev[containerId];
+      if (!target) return prev;
+      return {
+        ...prev,
+        [containerId]: {
+          ...target,
+          attachments: [...(target.attachments || []), attachment],
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+  }, []);
+
+  const removeAttachmentFromContainer = useCallback((containerId: string, attachmentId: string) => {
+    setContainers((prev) => {
+      const target = prev[containerId];
+      if (!target) return prev;
+      return {
+        ...prev,
+        [containerId]: {
+          ...target,
+          attachments: (target.attachments || []).filter((a) => a.id !== attachmentId),
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+    deleteMediaBlob(attachmentId).catch(() => {});
+  }, []);
+
+  const addAttachmentToNote = useCallback((taskId: string, noteId: string, attachment: MediaAttachment) => {
+    setTasks((prev) => {
+      const target = prev[taskId];
+      if (!target) return prev;
+      return {
+        ...prev,
+        [taskId]: {
+          ...target,
+          notes: (target.notes || []).map((n) =>
+            n.id === noteId
+              ? { ...n, attachments: [...(n.attachments || []), attachment], updatedAt: new Date().toISOString() }
+              : n
+          ),
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+  }, []);
+
+  const removeAttachmentFromNote = useCallback((taskId: string, noteId: string, attachmentId: string) => {
+    setTasks((prev) => {
+      const target = prev[taskId];
+      if (!target) return prev;
+      return {
+        ...prev,
+        [taskId]: {
+          ...target,
+          notes: (target.notes || []).map((n) =>
+            n.id === noteId
+              ? { ...n, attachments: (n.attachments || []).filter((a) => a.id !== attachmentId), updatedAt: new Date().toISOString() }
+              : n
+          ),
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+    deleteMediaBlob(attachmentId).catch(() => {});
+  }, []);
+
+  const importWorkspaceData = useCallback((parsed: WorkspaceExportData) => {
+    setContainers(parsed.containers);
+    setTasks(parsed.tasks);
+    setActiveTaskId(parsed.activeTaskId || null);
+    const firstContainer = Object.values(parsed.containers).find((c) => !c.isDeleted);
+    setSelectedId(firstContainer ? firstContainer.id : null);
+  }, []);
+
   const resetWorkspace = useCallback(() => {
     const sample = createInitialSampleData();
     setContainers(sample.containers);
@@ -1128,11 +1378,21 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       theme,
       showDeleted,
       collapsedContainerIds,
+      workflowFilter,
+      selectedWorkflowStates,
+      setWorkflowFilter,
+      setSelectedWorkflowStates,
+      toggleWorkflowState,
+      clearWorkflowFilters,
+      itemFilter,
+      setItemFilter,
       setSelectedId,
       setSearchQuery,
       toggleTheme,
       toggleShowDeleted,
       toggleContainerCollapse,
+      expandAllContainers,
+      collapseAllContainers,
       createContainer,
       updateContainer,
       cloneContainer,
@@ -1151,6 +1411,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       addNote,
       updateNote,
       deleteNote,
+      restoreNote,
+      permanentDeleteNote,
+      addAttachmentToTask,
+      removeAttachmentFromTask,
+      addAttachmentToContainer,
+      removeAttachmentFromContainer,
+      addAttachmentToNote,
+      removeAttachmentFromNote,
       getDescendantTasks,
       getDescendantContainers,
       getContainerMetrics,
@@ -1161,6 +1429,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setPauseContainerConfirm,
       exportWorkspace,
       importWorkspace,
+      importWorkspaceData,
       resetWorkspace,
     }),
     [
@@ -1173,9 +1442,17 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       theme,
       showDeleted,
       collapsedContainerIds,
+      workflowFilter,
+      selectedWorkflowStates,
+      toggleWorkflowState,
+      clearWorkflowFilters,
+      itemFilter,
+      setItemFilter,
       toggleTheme,
       toggleShowDeleted,
       toggleContainerCollapse,
+      expandAllContainers,
+      collapseAllContainers,
       createContainer,
       updateContainer,
       cloneContainer,
@@ -1194,6 +1471,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       addNote,
       updateNote,
       deleteNote,
+      restoreNote,
+      permanentDeleteNote,
+      addAttachmentToTask,
+      removeAttachmentFromTask,
+      addAttachmentToContainer,
+      removeAttachmentFromContainer,
+      addAttachmentToNote,
+      removeAttachmentFromNote,
       getDescendantTasks,
       getDescendantContainers,
       getContainerMetrics,
@@ -1202,6 +1487,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       pauseContainerConfirm,
       exportWorkspace,
       importWorkspace,
+      importWorkspaceData,
       resetWorkspace,
     ]
   );
