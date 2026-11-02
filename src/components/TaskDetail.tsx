@@ -618,63 +618,66 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
               </h1>
             )}
 
-            {/* Click-to-edit Description */}
-            {isEditingDesc ? (
-              <div className="space-y-1.5">
-                <textarea
-                  value={editedDesc}
-                  onChange={(e) => setEditedDesc(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      setEditedDesc(task.description);
+            {/* Description & Images Container Group (distance reduced by half to 8px) */}
+            <div className="space-y-2 w-full">
+              {/* Click-to-edit Description */}
+              {isEditingDesc ? (
+                <div className="space-y-1.5">
+                  <textarea
+                    value={editedDesc}
+                    onChange={(e) => setEditedDesc(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setEditedDesc(task.description);
+                        setIsEditingDesc(false);
+                      }
+                    }}
+                    onBlur={() => {
+                      updateTask(task.id, { description: editedDesc.trim() });
                       setIsEditingDesc(false);
+                    }}
+                    onPaste={handlePasteImageToTask}
+                    placeholder="Action details, context, and expectations (paste screenshots with Ctrl+V)..."
+                    rows={2}
+                    className="w-full bg-slate-950 border border-blue-500 rounded-lg p-2.5 text-xs text-slate-300 focus:outline-hidden resize-y"
+                    autoFocus
+                  />
+                  <div className="text-[11px] text-slate-500">
+                    Click outside to save · Esc to cancel · Paste images directly (Ctrl+V)
+                  </div>
+                </div>
+              ) : (
+                <div
+                  onClick={() => {
+                    if (!task.isDeleted) {
+                      setIsEditingDesc(true);
                     }
                   }}
-                  onBlur={() => {
-                    updateTask(task.id, { description: editedDesc.trim() });
-                    setIsEditingDesc(false);
-                  }}
-                  onPaste={handlePasteImageToTask}
-                  placeholder="Action details, context, and expectations (paste screenshots with Ctrl+V)..."
-                  rows={2}
-                  className="w-full bg-slate-950 border border-blue-500 rounded-lg p-2.5 text-xs text-slate-300 focus:outline-hidden resize-y"
-                  autoFocus
-                />
-                <div className="text-[11px] text-slate-500">
-                  Click outside to save · Esc to cancel · Paste images directly (Ctrl+V)
+                  className="w-full rounded-lg p-3 bg-slate-950/40 border border-slate-800/60 hover:border-slate-700 hover:bg-slate-950/70 transition cursor-pointer"
+                  title={task.isDeleted ? undefined : 'Click to edit description'}
+                >
+                  {task.description ? (
+                    <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">
+                      {task.description}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-slate-500 italic">
+                      Click to add description...
+                    </p>
+                  )}
                 </div>
-              </div>
-            ) : (
-              <div
-                onClick={() => {
-                  if (!task.isDeleted) {
-                    setIsEditingDesc(true);
-                  }
-                }}
-                className="w-full rounded-lg p-3 bg-slate-950/40 border border-slate-800/60 hover:border-slate-700 hover:bg-slate-950/70 transition cursor-pointer"
-                title={task.isDeleted ? undefined : 'Click to edit description'}
-              >
-                {task.description ? (
-                  <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">
-                    {task.description}
-                  </p>
-                ) : (
-                  <p className="text-xs text-slate-500 italic">
-                    Click to add description...
-                  </p>
-                )}
-              </div>
-            )}
+              )}
 
-            {/* Description Images Container - with distinct spacing and identical side margins */}
-            <div className="w-full p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80">
-              <MediaGallery
-                attachments={task.attachments || []}
-                onAddAttachment={(att) => addAttachmentToTask(task.id, att)}
-                onRemoveAttachment={(attId) => removeAttachmentFromTask(task.id, attId)}
-                readOnly={task.isDeleted}
-                label="Description Attachments & Screenshots"
-              />
+              {/* Description Images Container */}
+              <div className="w-full p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80">
+                <MediaGallery
+                  attachments={task.attachments || []}
+                  onAddAttachment={(att) => addAttachmentToTask(task.id, att)}
+                  onRemoveAttachment={(attId) => removeAttachmentFromTask(task.id, attId)}
+                  readOnly={task.isDeleted}
+                  label="Description Attachments & Screenshots"
+                />
+              </div>
             </div>
 
             {/* Status indicator when in trash */}
@@ -1070,25 +1073,27 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
 
         {/* Note Composer */}
         <form onSubmit={handleAddNote} className="space-y-3">
-          <textarea
-            value={newNoteContent}
-            onChange={(e) => setNewNoteContent(e.target.value)}
-            onPaste={handlePasteImageToNote}
-            placeholder="Log thoughts, updates, blockers, or paste screenshots directly (Ctrl+V)..."
-            rows={2}
-            className="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-hidden focus:border-blue-500 transition resize-y"
-          />
-
-          {/* Note attachments area (always present to browse 1st through N images) */}
-          <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80">
-            <MediaGallery
-              attachments={newNoteAttachments}
-              onAddAttachment={(att) => setNewNoteAttachments((prev) => [...prev, att])}
-              onRemoveAttachment={(attId) =>
-                setNewNoteAttachments((prev) => prev.filter((a) => a.id !== attId))
-              }
-              label="Attached to Note"
+          <div className="space-y-1.5">
+            <textarea
+              value={newNoteContent}
+              onChange={(e) => setNewNoteContent(e.target.value)}
+              onPaste={handlePasteImageToNote}
+              placeholder="Log thoughts, updates, blockers, or paste screenshots directly (Ctrl+V)..."
+              rows={2}
+              className="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-hidden focus:border-blue-500 transition resize-y"
             />
+
+            {/* Note attachments area (distance reduced by half to 6px) */}
+            <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80">
+              <MediaGallery
+                attachments={newNoteAttachments}
+                onAddAttachment={(att) => setNewNoteAttachments((prev) => [...prev, att])}
+                onRemoveAttachment={(attId) =>
+                  setNewNoteAttachments((prev) => prev.filter((a) => a.id !== attId))
+                }
+                label="Attached to Note"
+              />
+            </div>
           </div>
 
           <div className="flex items-center justify-end">
@@ -1190,31 +1195,33 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
 
                     {isEditing ? (
                       <div className="space-y-2.5">
-                        <textarea
-                          value={editingNoteContent}
-                          onChange={(e) => setEditingNoteContent(e.target.value)}
-                          rows={2}
-                          placeholder="Note text..."
-                          className="w-full bg-slate-900 border border-blue-500 rounded p-2 text-xs text-slate-200 focus:outline-hidden"
-                          autoFocus
-                        />
-
-                        {/* Editable attachments during edit mode */}
-                        <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80">
-                          <MediaGallery
-                            attachments={editingNoteAttachments}
-                            onAddAttachment={(att) =>
-                              setEditingNoteAttachments((prev) => [...prev, att])
-                            }
-                            onRemoveAttachment={(attId) =>
-                              setEditingNoteAttachments((prev) =>
-                                prev.filter((a) => a.id !== attId)
-                              )
-                            }
-                            readOnly={false}
-                            allowDelete={true}
-                            label="Note Attachments"
+                        <div className="space-y-1.5">
+                          <textarea
+                            value={editingNoteContent}
+                            onChange={(e) => setEditingNoteContent(e.target.value)}
+                            rows={2}
+                            placeholder="Note text..."
+                            className="w-full bg-slate-900 border border-blue-500 rounded p-2 text-xs text-slate-200 focus:outline-hidden"
+                            autoFocus
                           />
+
+                          {/* Editable attachments during edit mode (distance reduced by half) */}
+                          <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80">
+                            <MediaGallery
+                              attachments={editingNoteAttachments}
+                              onAddAttachment={(att) =>
+                                setEditingNoteAttachments((prev) => [...prev, att])
+                              }
+                              onRemoveAttachment={(attId) =>
+                                setEditingNoteAttachments((prev) =>
+                                  prev.filter((a) => a.id !== attId)
+                                )
+                              }
+                              readOnly={false}
+                              allowDelete={true}
+                              label="Note Attachments"
+                            />
+                          </div>
                         </div>
 
                         <div className="flex items-center justify-between">
@@ -1258,7 +1265,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                           </p>
                         )}
                         {note.attachments && note.attachments.length > 0 && (
-                          <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80 mt-2">
+                          <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80 mt-1.5">
                             <MediaGallery
                               attachments={note.attachments}
                               onAddAttachment={() => {}}

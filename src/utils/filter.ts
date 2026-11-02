@@ -10,9 +10,9 @@ export function taskMatchesFilter(
   itemFilter: ItemFilter,
   searchQuery: string
 ): boolean {
-  // 1. Deletion / Item state filter
-  if (itemFilter === 'active' && task.isDeleted) return false;
+  // 1. Deletion filter: Only exclude if specifically viewing Trash ('deleted') and item is not deleted
   if (itemFilter === 'deleted' && !task.isDeleted) return false;
+  // Note: Deleted items are kept visually in the explorer view (not removed)
 
   // 2. Workflow state filter (Multi-state OR logic)
   if (Array.isArray(workflowFilter)) {
@@ -79,11 +79,6 @@ export function containerMatchesFilter(
     ? workflowFilter.length > 0
     : workflowFilter !== 'All';
 
-  // If filtering for active items only and this container is soft-deleted, exclude it
-  if (itemFilter === 'active' && container.isDeleted) {
-    return false;
-  }
-
   // If filtering for deleted items (Trash):
   if (itemFilter === 'deleted') {
     if (container.isDeleted) {
@@ -95,6 +90,8 @@ export function containerMatchesFilter(
     // If container is active but has deleted descendants, keep it visible so user can navigate
     return containerHasMatchingDescendants(container.id, containers, tasks, workflowFilter, itemFilter, searchQuery);
   }
+
+  // Note: Deleted items are kept visually in the explorer view (not removed)
 
   // If workflow multi-state filter is active
   if (isWorkflowActive) {

@@ -183,13 +183,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Filter states: workflow status & soft deletion
   const [workflowFilter, setWorkflowFilter] = useState<WorkflowFilter>('All');
   const [selectedWorkflowStates, setSelectedWorkflowStates] = useState<TaskState[]>([]);
-  const [itemFilter, setItemFilterState] = useState<ItemFilter>(() => {
-    try {
-      return localStorage.getItem(SHOW_DELETED_STORAGE_KEY) === 'true' ? 'all' : 'active';
-    } catch {
-      return 'active';
-    }
-  });
+  const [itemFilter, setItemFilterState] = useState<ItemFilter>('all');
 
   const toggleWorkflowState = useCallback((state: TaskState) => {
     setSelectedWorkflowStates((prev) => {
@@ -206,8 +200,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const clearWorkflowFilters = useCallback(() => {
     setSelectedWorkflowStates([]);
     setWorkflowFilter('All');
-    setItemFilterState('active');
-    setShowDeleted(false);
+    setItemFilterState('all');
+    setShowDeleted(true);
   }, []);
 
   // Theme support

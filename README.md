@@ -63,29 +63,42 @@ Most modern productivity tools force users into an artificial compromise:
   - Project delay and schedule status (`On or ahead of schedule` vs. overrun warnings)
 - **Zero-Dialog Creation**: Instant inline creation via hover icon buttons on tree nodes (`+ Goal`, `+ Action`), top-level buttons, and inline quick-add rows in the detail pane.
 
-### 🔄 Structured Action Lifecycle
-Actions advance through a disciplined pipeline:
-1. **Draft**: Newly created actions start in Draft mode. Fill in the title, description, and allocated hours/minutes without cluttering active goal metrics.
+### 🔄 Structured Action Lifecycle & Focused Stepper
+Actions advance through a disciplined, distraction-free pipeline:
+1. **Draft**: Newly created actions start in Draft mode. Fill in the title, description, and allocated duration benchmark without cluttering active goal metrics.
 2. **Ready**: Clicking **"Save & Mark Ready"** validates the action and arms it for work.
 3. **In Progress**: Clicking **"Start Working"** activates the live, millisecond-accurate stopwatch.
 4. **Paused**: Click **"Pause Work"** (or pause all active actions in a goal at once). Click **"Resume Working"** to continue.
 5. **Completed**: Mark actions complete with celebration confetti and progress indicators.
+- **Noise-Free Execution Bar**: Uncluttered top header row with visual stepper indicators, paired with instant `[Clone]` and direct deletion without extraneous labels.
 
-### 🗑️ Two-Stage Soft Deletion & Safe Recovery
-- **Distinct Red Strikethrough**: Soft-deleted goals and actions display a distinctive red strikethrough in the explorer and detail views, clearly separated from completed items.
+### 🖼️ Multimedia Attachments & Screenshot Clipboard
+- **Instant Clipboard Paste (`Ctrl+V`)**: Directly paste screenshots into task descriptions or chronological notes.
+- **Client-Side WebP Compression**: Automatic high-efficiency client-side WebP compression and local storage in browser IndexedDB.
+- **Interactive Lightbox & Downloads**: Click any thumbnail to view a high-resolution zoom preview modal or download the raw image file.
+- **Consistent Visual Rhythm**: Description and note image galleries share a dark, rounded container with tight, comfortable spacing.
+
+### 🗑️ In-Place Soft Deletion & Safe Recovery
+- **Kept Visually in Explorer**: Soft-deleted goals and actions are never hidden from the tree navigation—they remain visually in place with distinctive red strikethrough, trash indicators, and quick `Restore` / `Permanent Delete` actions.
 - **Automatic Cascades**: Soft-deleting a parent goal automatically soft-deletes its children, halts active timers, and excludes their time from active parent goal rollups.
-- **Instant Draft Deletion**: Actions still in `Draft` state bypass trash and are permanently deleted in a single click.
+- **Instant Draft Deletion**: Actions still in `Draft` state bypass trash and are permanently purged in a single click.
 - **Safe Restoration**: Restoring an item restores all nested children and safely resets action timers to the `Ready` state.
-- **Clean In-Trash Interface**: Replaces intrusive red alert banners with a concise inline status note (`[In Trash] • This goal/action is deleted and present in the trash.`) and paired `Restore` / `Delete Permanently` action buttons.
-- **Sidebar Trash Filter**: Toggle visibility of deleted items on demand to keep the workspace uncluttered.
+- **Clean In-Trash Interface**: Replaces intrusive red alert banners with a concise inline status note (`[In Trash] • This goal/action is deleted and present in the trash.`) and paired `Restore` / `Delete Permanently` buttons.
 
-### 📝 Chronological Action Notes
-- Log bug reproduction steps, architectural decisions, blockers, or meeting minutes directly attached to actions.
-- Inline editing, creation, deletion, and chronological sort order toggle (newest first vs. oldest first).
+### 📝 Non-Destructive Chronological Notes
+- **Progress Timeline**: Log thoughts, blockers, meeting updates, or bug reproduction steps with chronological sort order toggle (oldest vs. newest first).
+- **Non-Empty Note Validation**: Prevents saving empty notes—every note must contain text or at least one image attachment.
+- **Protected Attachments**: Note image deletion is locked in view mode and only enabled when actively editing the note.
+- **Single-Line Strikethrough on Delete**: Deleting a note replaces its view with a compact single-line strikethrough (`"deleted note"` if blank) with immediate `Restore` and permanent `Delete` options.
 
-### 💾 Backup, Restore & Offline PWA
-- **100% Client-Side Privacy**: Data persists automatically to `localStorage`.
-- **JSON Backup & Import**: Export full workspace backups or import existing workspaces anytime from the top bar.
+### 🗂️ Explorer Navigation & Multi-State Filtering
+- **Expand / Collapse All**: One-click toggles to instantly expand or collapse all goals in the workspace hierarchy.
+- **Togglable Filter Drawer**: Zero-vertical-space collapsible drawer supporting multi-state selection (OR matching across Running, Paused, Ready, Done, Draft, or Trash).
+
+### 💾 1-Click ZIP Backup, Restore & Offline PWA
+- **Complete ZIP Archiving**: 1-click export packages the full workspace JSON schema and all IndexedDB WebP images into a single `.zip` file—no modal dialog detours.
+- **Native File-Picker ZIP Import**: Restores entire workspaces including all multimedia attachments automatically.
+- **100% Client-Side Privacy**: Data persists automatically in `localStorage` and `IndexedDB`.
 - **Desktop PWA**: Progressive Web App with standalone window mode, custom navigation breadcrumbs, and dark deep-work styling.
 
 ---
@@ -146,9 +159,10 @@ through/
 │   ├── components/         # Modular React components
 │   │   ├── ContainerDetail.tsx  # Goal rollup metrics, sub-goal & action lists
 │   │   ├── TaskDetail.tsx       # Live stopwatch, workflow controls, notes
-│   │   ├── Sidebar.tsx          # Multi-root tree navigation & trash filter
+│   │   ├── MediaGallery.tsx     # Image attachments gallery, WebP compression, lightbox
+│   │   ├── Sidebar.tsx          # Multi-root tree navigation & filter drawer
 │   │   ├── TreeNode.tsx         # Recursive goal & action explorer tree nodes
-│   │   └── TitleBar.tsx         # Clean top bar, breadcrumbs, search, export/import
+│   │   └── TitleBar.tsx         # Top bar, breadcrumbs, search, 1-click ZIP export/import
 │   ├── context/
 │   │   └── WorkspaceContext.tsx # Central recursive state management & actions
 │   ├── hooks/
@@ -157,6 +171,8 @@ through/
 │   │   └── index.ts             # TypeScript definitions for goals, actions, metrics
 │   ├── utils/
 │   │   ├── sampleData.ts        # Initial demo workspace dataset
+│   │   ├── mediaStorage.ts      # IndexedDB WebP blob persistence & client compression
+│   │   ├── filter.ts            # Multi-state workflow & explorer filter predicates
 │   │   └── time.ts              # Noise-free time formatters and delay calculators
 │   ├── App.tsx                  # Root layout and selection state
 │   ├── index.css                # Tailwind CSS v4 styles

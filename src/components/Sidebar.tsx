@@ -64,7 +64,7 @@ export const Sidebar: React.FC = () => {
   const isFilterActive =
     selectedWorkflowStates.length > 0 ||
     workflowFilter !== 'All' ||
-    itemFilter !== 'active';
+    itemFilter === 'deleted';
 
   const resetFilters = () => {
     clearWorkflowFilters();
@@ -273,7 +273,7 @@ export const Sidebar: React.FC = () => {
             <button
               onClick={() => {
                 if (itemFilter === 'deleted') {
-                  setItemFilter('active');
+                  setItemFilter('all');
                 } else {
                   setItemFilter('deleted');
                 }
