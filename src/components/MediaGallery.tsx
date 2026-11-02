@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { MediaAttachment } from '../types';
 import {
-  compressImageToWebP,
+  processRawMediaFile,
   saveMediaBlob,
   getMediaObjectURL,
   deleteMediaBlob,
@@ -44,25 +44,42 @@ export const MediaGallery: React.FC<MediaGalleryProps> = ({
   // Load object URLs from IndexedDB for each attachment
   useEffect(() => {
     let isMounted = true;
-    const activeUrls: string[] = [];
 
     async function loadUrls() {
       const urls: Record<string, string> = {};
       for (const att of attachments) {
-        if (att.url) {
+        // If already loaded in state, keep it
+        if (objectUrls[att.id]) {
+          urls[att.id] = objectUrls[att.id];
+          continue;
+        }
+
+        // Only trust static external URLs or data URIs; ignore revoked blob: URLs
+        if (
+          att.url &&
+          (att.url.startsWith('data:') ||
+            att.url.startsWith('http://') ||
+            att.url.startsWith('https://'))
+        ) {
           urls[att.id] = att.url;
-        } else {
+          continue;
+        }
+
+        // Fetch active session URL directly from IndexedDB / session cache
+        if (att.id) {
           try {
-            const url = await getMediaObjectURL(att.id);
-            if (url && isMounted) {
-              urls[att.id] = url;
-              activeUrls.push(url);
+            const liveUrl = await getMediaObjectURL(att.id);
+            if (liveUrl && isMounted) {
+              urls[att.id] = liveUrl;
             }
-          } catch {}
+          } catch (err) {
+            console.warn('Failed to load media object URL for:', att.id, err);
+          }
         }
       }
-      if (isMounted) {
-        setObjectUrls(urls);
+
+      if (isMounted && Object.keys(urls).length > 0) {
+        setObjectUrls((prev) => ({ ...prev, ...urls }));
       }
     }
 
@@ -70,30 +87,32 @@ export const MediaGallery: React.FC<MediaGalleryProps> = ({
 
     return () => {
       isMounted = false;
-      activeUrls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, [attachments]);
 
-  // Process incoming file (compress to WebP and save to IndexedDB)
+  // Process incoming file (save raw uncompressed file to IndexedDB app data)
   const processAndSaveFile = async (file: File) => {
     setIsProcessing(true);
     try {
-      const { blob, width, height, name } = await compressImageToWebP(file);
+      const { blob, width, height, name, mimeType, size } = await processRawMediaFile(file);
       const mediaId = `media_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-      await saveMediaBlob(mediaId, blob, name, blob.type || 'image/webp');
+      await saveMediaBlob(mediaId, blob, name, mimeType);
 
-      const url = URL.createObjectURL(blob);
-      setObjectUrls((prev) => ({ ...prev, [mediaId]: url }));
+      // Preload active session URL
+      const liveUrl = await getMediaObjectURL(mediaId);
+      if (liveUrl) {
+        setObjectUrls((prev) => ({ ...prev, [mediaId]: liveUrl }));
+      }
 
+      // Do NOT persist ephemeral blob: URLs into attachment metadata saved in localStorage
       const attachment: MediaAttachment = {
         id: mediaId,
         name,
-        mimeType: blob.type || 'image/webp',
-        size: blob.size,
+        mimeType,
+        size,
         createdAt: new Date().toISOString(),
         width,
         height,
-        url,
       };
 
       onAddAttachment(attachment);
@@ -155,14 +174,14 @@ export const MediaGallery: React.FC<MediaGalleryProps> = ({
               onClick={() => fileInputRef.current?.click()}
               disabled={isProcessing}
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 text-[11px] font-medium transition cursor-pointer disabled:opacity-50"
-              title="Attach images from device or paste directly (Ctrl+V)"
+              title="Attach original uncompressed images or paste directly (Ctrl+V)"
             >
               {isProcessing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
               ) : (
                 <Paperclip className="w-3.5 h-3.5 text-blue-400" />
               )}
-              <span>{isProcessing ? 'Compressing...' : 'Attach Image'}</span>
+              <span>{isProcessing ? 'Saving to App Data...' : 'Attach Image'}</span>
             </button>
           </div>
         )}
@@ -172,7 +191,9 @@ export const MediaGallery: React.FC<MediaGalleryProps> = ({
       {attachments.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
           {attachments.map((att) => {
-            const url = objectUrls[att.id] || att.url;
+            const url =
+              objectUrls[att.id] ||
+              (att.url && !att.url.startsWith('blob:') ? att.url : '');
             return (
               <div
                 key={att.id}
@@ -187,6 +208,13 @@ export const MediaGallery: React.FC<MediaGalleryProps> = ({
                     <img
                       src={url}
                       alt={att.name}
+                      onError={async () => {
+                        // Auto-recover if image url was stale or revoked
+                        const freshUrl = await getMediaObjectURL(att.id);
+                        if (freshUrl && freshUrl !== url) {
+                          setObjectUrls((prev) => ({ ...prev, [att.id]: freshUrl }));
+                        }
+                      }}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                     />
                   ) : (

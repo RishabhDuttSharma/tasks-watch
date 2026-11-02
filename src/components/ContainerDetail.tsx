@@ -22,7 +22,7 @@ import {
 import { ContainerEntity, TaskEntity, TaskState, MediaAttachment } from '../types';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { MediaGallery } from './MediaGallery';
-import { compressImageToWebP, saveMediaBlob } from '../utils/mediaStorage';
+import { processRawMediaFile, saveMediaBlob } from '../utils/mediaStorage';
 import {
   formatContainerDuration,
   formatMinutes,
@@ -144,19 +144,20 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
         if (file) {
           e.preventDefault();
           try {
-            const { blob, width, height, name } = await compressImageToWebP(file);
+            const { blob, width, height, name, mimeType, size } = await processRawMediaFile(
+              file,
+              `container_screenshot_${Date.now()}.png`
+            );
             const mediaId = `media_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-            await saveMediaBlob(mediaId, blob, name, blob.type || 'image/webp');
-            const url = URL.createObjectURL(blob);
+            await saveMediaBlob(mediaId, blob, name, mimeType);
             addAttachmentToContainer(container.id, {
               id: mediaId,
-              name: name || 'Pasted screenshot',
-              mimeType: blob.type || 'image/webp',
-              size: blob.size,
+              name,
+              mimeType,
+              size,
               createdAt: new Date().toISOString(),
               width,
               height,
-              url,
             });
           } catch (err) {
             console.error('Failed to paste container image:', err);

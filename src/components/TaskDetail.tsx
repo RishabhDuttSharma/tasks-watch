@@ -21,7 +21,7 @@ import {
 import { TaskEntity, TaskState, MediaAttachment } from '../types';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { MediaGallery } from './MediaGallery';
-import { compressImageToWebP, saveMediaBlob } from '../utils/mediaStorage';
+import { processRawMediaFile, saveMediaBlob } from '../utils/mediaStorage';
 import {
   formatStopwatch,
   formatTaskDuration,
@@ -78,7 +78,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
   const [editingNoteAttachments, setEditingNoteAttachments] = useState<MediaAttachment[]>([]);
   const [notesSortOrder, setNotesSortOrder] = useState<'asc' | 'desc'>('asc');
 
-  // Clipboard Paste handler for task description
+  // Clipboard Paste handler for task description (saves uncompressed to app data)
   const handlePasteImageToTask = async (e: React.ClipboardEvent) => {
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -88,19 +88,20 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
         if (file) {
           e.preventDefault();
           try {
-            const { blob, width, height, name } = await compressImageToWebP(file);
+            const { blob, width, height, name, mimeType, size } = await processRawMediaFile(
+              file,
+              `screenshot_${Date.now()}.png`
+            );
             const mediaId = `media_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-            await saveMediaBlob(mediaId, blob, name, blob.type || 'image/webp');
-            const url = URL.createObjectURL(blob);
+            await saveMediaBlob(mediaId, blob, name, mimeType);
             addAttachmentToTask(task.id, {
               id: mediaId,
-              name: name || 'Pasted screenshot',
-              mimeType: blob.type || 'image/webp',
-              size: blob.size,
+              name,
+              mimeType,
+              size,
               createdAt: new Date().toISOString(),
               width,
               height,
-              url,
             });
           } catch (err) {
             console.error('Failed to paste image:', err);
@@ -110,7 +111,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
     }
   };
 
-  // Clipboard Paste handler for notes
+  // Clipboard Paste handler for notes (saves uncompressed to app data)
   const handlePasteImageToNote = async (e: React.ClipboardEvent) => {
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -120,21 +121,22 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
         if (file) {
           e.preventDefault();
           try {
-            const { blob, width, height, name } = await compressImageToWebP(file);
+            const { blob, width, height, name, mimeType, size } = await processRawMediaFile(
+              file,
+              `note_screenshot_${Date.now()}.png`
+            );
             const mediaId = `media_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-            await saveMediaBlob(mediaId, blob, name, blob.type || 'image/webp');
-            const url = URL.createObjectURL(blob);
+            await saveMediaBlob(mediaId, blob, name, mimeType);
             setNewNoteAttachments((prev) => [
               ...prev,
               {
                 id: mediaId,
-                name: name || 'Pasted screenshot',
-                mimeType: blob.type || 'image/webp',
-                size: blob.size,
+                name,
+                mimeType,
+                size,
                 createdAt: new Date().toISOString(),
                 width,
                 height,
-                url,
               },
             ]);
           } catch (err) {

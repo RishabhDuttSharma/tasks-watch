@@ -12,12 +12,35 @@ export async function exportWorkspaceZip(
 ): Promise<Blob> {
   const zip = new JSZip();
 
-  // 1. Prepare clean JSON metadata
+  // 1. Prepare clean JSON metadata (omits transient blob: URLs)
+  const cleanAttachments = (list?: any[]) =>
+    list ? list.map(({ url: _omitted, ...rest }) => rest) : undefined;
+
+  const cleanContainers: WorkspaceExportData['containers'] = {};
+  for (const [id, c] of Object.entries(containers)) {
+    cleanContainers[id] = {
+      ...c,
+      attachments: cleanAttachments(c.attachments),
+    };
+  }
+
+  const cleanTasks: WorkspaceExportData['tasks'] = {};
+  for (const [id, t] of Object.entries(tasks)) {
+    cleanTasks[id] = {
+      ...t,
+      attachments: cleanAttachments(t.attachments),
+      notes: (t.notes || []).map((n) => ({
+        ...n,
+        attachments: cleanAttachments(n.attachments),
+      })),
+    };
+  }
+
   const payload: WorkspaceExportData = {
     version: 2,
     exportedAt: new Date().toISOString(),
-    containers,
-    tasks,
+    containers: cleanContainers,
+    tasks: cleanTasks,
     activeTaskId,
   };
 

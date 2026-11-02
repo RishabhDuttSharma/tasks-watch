@@ -74,7 +74,7 @@ Actions advance through a disciplined, distraction-free pipeline:
 
 ### 🖼️ Multimedia Attachments & Screenshot Clipboard
 - **Instant Clipboard Paste (`Ctrl+V`)**: Directly paste screenshots into task descriptions or chronological notes.
-- **Client-Side WebP Compression**: Automatic high-efficiency client-side WebP compression and local storage in browser IndexedDB.
+- **Full-Fidelity Uncompressed Storage**: Images and screenshots are copied directly into persistent app data (IndexedDB with non-evictable storage lock) in their original format, bytes, and resolution without lossy compression.
 - **Interactive Lightbox & Downloads**: Click any thumbnail to view a high-resolution zoom preview modal or download the raw image file.
 - **Consistent Visual Rhythm**: Description and note image galleries share a dark, rounded container with tight, comfortable spacing.
 
@@ -96,7 +96,7 @@ Actions advance through a disciplined, distraction-free pipeline:
 - **Togglable Filter Drawer**: Zero-vertical-space collapsible drawer supporting multi-state selection (OR matching across Running, Paused, Ready, Done, Draft, or Trash).
 
 ### 💾 1-Click ZIP Backup, Restore & Offline PWA
-- **Complete ZIP Archiving**: 1-click export packages the full workspace JSON schema and all IndexedDB WebP images into a single `.zip` file—no modal dialog detours.
+- **Complete ZIP Archiving**: 1-click export packages the full workspace JSON schema and all original uncompressed media files into a single `.zip` file—no modal dialog detours.
 - **Native File-Picker ZIP Import**: Restores entire workspaces including all multimedia attachments automatically.
 - **100% Client-Side Privacy**: Data persists automatically in `localStorage` and `IndexedDB`.
 - **Desktop PWA**: Progressive Web App with standalone window mode, custom navigation breadcrumbs, and dark deep-work styling.

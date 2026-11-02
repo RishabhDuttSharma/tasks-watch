@@ -121,6 +121,43 @@ interface WorkspaceContextType {
   resetWorkspace: () => void;
 }
 
+function sanitizeMediaAttachments(attachments?: MediaAttachment[]): MediaAttachment[] | undefined {
+  if (!attachments) return undefined;
+  return attachments.map((att) => {
+    if (att.url && att.url.startsWith('blob:')) {
+      const { url: _omitted, ...clean } = att;
+      return clean;
+    }
+    return att;
+  });
+}
+
+function sanitizeWorkspaceTasks(tasksRecord: Record<string, TaskEntity>): Record<string, TaskEntity> {
+  const result: Record<string, TaskEntity> = {};
+  for (const [id, task] of Object.entries(tasksRecord)) {
+    result[id] = {
+      ...task,
+      attachments: sanitizeMediaAttachments(task.attachments),
+      notes: (task.notes || []).map((note) => ({
+        ...note,
+        attachments: sanitizeMediaAttachments(note.attachments),
+      })),
+    };
+  }
+  return result;
+}
+
+function sanitizeWorkspaceContainers(containersRecord: Record<string, ContainerEntity>): Record<string, ContainerEntity> {
+  const result: Record<string, ContainerEntity> = {};
+  for (const [id, container] of Object.entries(containersRecord)) {
+    result[id] = {
+      ...container,
+      attachments: sanitizeMediaAttachments(container.attachments),
+    };
+  }
+  return result;
+}
+
 const WorkspaceContext = createContext<WorkspaceContextType | null>(null);
 
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -131,7 +168,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (saved) {
         const parsed: WorkspaceExportData = JSON.parse(saved);
         if (parsed.containers && Object.keys(parsed.containers).length > 0) {
-          return parsed.containers;
+          return sanitizeWorkspaceContainers(parsed.containers);
         }
       }
     } catch {}
@@ -144,7 +181,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (saved) {
         const parsed: WorkspaceExportData = JSON.parse(saved);
         if (parsed.tasks) {
-          return parsed.tasks;
+          return sanitizeWorkspaceTasks(parsed.tasks);
         }
       }
     } catch {}
@@ -255,8 +292,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const payload: WorkspaceExportData = {
         version: 2,
         exportedAt: new Date().toISOString(),
-        containers,
-        tasks,
+        containers: sanitizeWorkspaceContainers(containers),
+        tasks: sanitizeWorkspaceTasks(tasks),
         activeTaskId,
       };
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
@@ -1228,8 +1265,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return { success: false, error: 'Invalid backup: missing tasks.' };
       }
 
-      setContainers(parsed.containers);
-      setTasks(parsed.tasks);
+      setContainers(sanitizeWorkspaceContainers(parsed.containers));
+      setTasks(sanitizeWorkspaceTasks(parsed.tasks));
       setActiveTaskId(parsed.activeTaskId || null);
 
       const firstContainer = Object.values(parsed.containers).find((c) => !c.isDeleted);
@@ -1345,8 +1382,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const importWorkspaceData = useCallback((parsed: WorkspaceExportData) => {
-    setContainers(parsed.containers);
-    setTasks(parsed.tasks);
+    setContainers(sanitizeWorkspaceContainers(parsed.containers));
+    setTasks(sanitizeWorkspaceTasks(parsed.tasks));
     setActiveTaskId(parsed.activeTaskId || null);
     const firstContainer = Object.values(parsed.containers).find((c) => !c.isDeleted);
     setSelectedId(firstContainer ? firstContainer.id : null);
