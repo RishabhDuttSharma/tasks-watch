@@ -1,4 +1,4 @@
-# Throug
+# Through
 
 > **Uniting Recursive Structural Decomposition with Live, Tactile Execution.**
 > A desktop-grade hierarchical goal and time tracker engineered for deep work, milestone navigation, and honest time estimation.
