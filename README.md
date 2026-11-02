@@ -1,11 +1,11 @@
-# Through ⏱️🧭
+# Throug
 
 > **Uniting Recursive Structural Decomposition with Live, Tactile Execution.**
 > A desktop-grade hierarchical goal and time tracker engineered for deep work, milestone navigation, and honest time estimation.
 
 ---
 
-## 📸 Interface Preview
+## Interface Preview
 
 ### 1. Active Action Execution & Live Stopwatch
 *Focus view with second-precision live stopwatch, intentional user-driven workflow states, progress against allocated budget, and chronological notes.*
