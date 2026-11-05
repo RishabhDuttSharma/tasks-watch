@@ -393,6 +393,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       let totalAllocatedMinutes = 0;
       let totalTimeSpentSeconds = 0;
       let totalDelaySeconds = 0;
+      let totalRemainingMinutes = 0;
 
       for (const t of descTasks) {
         if (t.state === 'Completed') completedTasks++;
@@ -405,6 +406,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const delayInfo = computeTaskDelay(t, now);
         totalTimeSpentSeconds += delayInfo.timeSpentSeconds;
         totalDelaySeconds += delayInfo.delaySeconds;
+
+        // Accurate remaining time: completed tasks require 0 more minutes;
+        // only incomplete tasks contribute remaining allocated time.
+        if (t.state !== 'Completed') {
+          totalRemainingMinutes += delayInfo.remainingSeconds / 60;
+        }
       }
 
       const totalTasks = descTasks.length;
@@ -446,6 +453,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         totalAllocatedMinutes,
         totalTimeSpentSeconds,
         totalDelaySeconds,
+        totalRemainingMinutes: Math.round(totalRemainingMinutes * 10) / 10,
         completionPercentage,
         childContainersCount: childContainers.length,
         indicator,
@@ -540,6 +548,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         parentId: original.parentId,
         title: prefixTitle,
         description: original.description || '',
+        dailyTargetMinutes: original.dailyTargetMinutes,
         isDraft: false, // Cloned items are ready/saved, not in draft creation mode
         isDeleted: false,
         createdAt: new Date().toISOString(),

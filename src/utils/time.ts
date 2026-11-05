@@ -170,3 +170,139 @@ export function formatTimeOnly(isoOrMs: string | number): string {
     hour12: true,
   }).format(date);
 }
+
+/**
+ * Calculates the Estimated Completion Date (ETA) for a goal/folder based on:
+ * ETA (date) = (accurate remaining minutes) / (daily hours target)
+ *
+ * @param totalAllocatedMinutes Sum of all action allocated minutes
+ * @param totalTimeSpentSeconds Total seconds recorded across actions
+ * @param totalDelaySeconds Total delay seconds accrued
+ * @param dailyTargetMinutes Target velocity in minutes per day (optional)
+ * @param totalTasks Total number of actions under this goal
+ * @param completedTasks Number of completed actions
+ * @param accurateRemainingMinutes Exact sum of remaining estimates across incomplete actions (avoids phantom time)
+ */
+export function calculateGoalETA(
+  totalAllocatedMinutes: number,
+  totalTimeSpentSeconds: number,
+  totalDelaySeconds: number,
+  dailyTargetMinutes?: number,
+  totalTasks: number = 0,
+  completedTasks: number = 0,
+  accurateRemainingMinutes?: number
+): {
+  isTargetSet: boolean;
+  daysNeeded: number;
+  remainingMinutes: number;
+  etaDate: Date | null;
+  formattedNumericDate: string; // e.g. "12 11 2026"
+  formattedDisplayDate: string; // e.g. "12 Nov 2026"
+  isCompleted: boolean;
+  daysRemainingLabel: string;   // e.g. "Today", "1 day remaining", "3 days remaining"
+  hasNoActions: boolean;
+} {
+  const isTargetSet = typeof dailyTargetMinutes === 'number' && dailyTargetMinutes > 0;
+  const isCompleted = totalTasks > 0 && completedTasks === totalTasks;
+  const hasNoActions = totalTasks === 0 || totalAllocatedMinutes === 0;
+
+  // Accurate remaining minutes:
+  // If accurateRemainingMinutes is passed from getContainerMetrics, use it.
+  // Otherwise fall back to (totalAllocated - spent + delay).
+  let remainingMinutes = 0;
+  if (!isCompleted) {
+    if (typeof accurateRemainingMinutes === 'number') {
+      remainingMinutes = Math.max(0, accurateRemainingMinutes);
+    } else {
+      const spentMinutes = totalTimeSpentSeconds / 60;
+      const delayMinutes = totalDelaySeconds / 60;
+      remainingMinutes = Math.max(0, totalAllocatedMinutes - spentMinutes + delayMinutes);
+    }
+  }
+
+  if (isCompleted) {
+    const today = new Date();
+    const dd = String(today.getDate()).padStart(2, '0');
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const yyyy = String(today.getFullYear());
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthStr = monthNames[today.getMonth()] || mm;
+
+    return {
+      isTargetSet,
+      daysNeeded: 0,
+      remainingMinutes: 0,
+      etaDate: today,
+      formattedNumericDate: `${dd} ${mm} ${yyyy}`,
+      formattedDisplayDate: `${dd} ${monthStr} ${yyyy}`,
+      isCompleted: true,
+      daysRemainingLabel: 'Goal Completed',
+      hasNoActions: false,
+    };
+  }
+
+  if (!isTargetSet) {
+    return {
+      isTargetSet: false,
+      daysNeeded: 0,
+      remainingMinutes,
+      etaDate: null,
+      formattedNumericDate: '',
+      formattedDisplayDate: '',
+      isCompleted: false,
+      daysRemainingLabel: '',
+      hasNoActions,
+    };
+  }
+
+  if (hasNoActions) {
+    return {
+      isTargetSet: true,
+      daysNeeded: 0,
+      remainingMinutes: 0,
+      etaDate: null,
+      formattedNumericDate: '',
+      formattedDisplayDate: '—',
+      isCompleted: false,
+      daysRemainingLabel: totalTasks === 0 ? 'No actions added' : 'No time allocated',
+      hasNoActions: true,
+    };
+  }
+
+  // Fractional days of work needed based on daily velocity
+  const fractionalDaysNeeded = dailyTargetMinutes > 0 ? remainingMinutes / dailyTargetMinutes : 0;
+
+  // Day projection:
+  // If remaining work can be finished within 1 day's target (fractionalDaysNeeded <= 1),
+  // it completes TODAY (daysToAdd = 0).
+  // If it requires > 1 day, Day 1 is today, Day 2 is tomorrow (daysToAdd = 1), etc.
+  const daysToAdd = Math.max(0, Math.ceil(fractionalDaysNeeded) - 1);
+
+  const eta = new Date();
+  eta.setDate(eta.getDate() + daysToAdd);
+
+  const dd = String(eta.getDate()).padStart(2, '0');
+  const mm = String(eta.getMonth() + 1).padStart(2, '0');
+  const yyyy = String(eta.getFullYear());
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthStr = monthNames[eta.getMonth()] || mm;
+
+  const daysRemainingLabel =
+    daysToAdd === 0
+      ? 'Today'
+      : daysToAdd === 1
+      ? '1 day remaining'
+      : `${daysToAdd} days remaining`;
+
+  return {
+    isTargetSet: true,
+    daysNeeded: daysToAdd,
+    remainingMinutes,
+    etaDate: eta,
+    formattedNumericDate: `${dd} ${mm} ${yyyy}`,
+    formattedDisplayDate: `${dd} ${monthStr} ${yyyy}`,
+    isCompleted: false,
+    daysRemainingLabel,
+    hasNoActions: false,
+  };
+}

@@ -834,8 +834,8 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                 </span>
 
                 {delayInfo.isDelayed ? (
-                  <span className="font-semibold text-red-400 flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5" />
+                  <span className="font-semibold text-rose-300 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
                     Delayed by +{formatTaskDuration(delayInfo.delaySeconds)}
                   </span>
                 ) : task.state === 'Completed' ? (
@@ -854,7 +854,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ task }) => {
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
                     delayInfo.isDelayed
-                      ? 'bg-linear-to-r from-amber-500 to-red-500'
+                      ? 'bg-linear-to-r from-amber-500/80 to-rose-400/90'
                       : task.state === 'Completed'
                       ? 'bg-emerald-500'
                       : 'bg-linear-to-r from-blue-500 to-emerald-400'

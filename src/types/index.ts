@@ -56,6 +56,7 @@ export interface ContainerEntity {
   title: string;
   description: string;
   attachments?: MediaAttachment[]; // Media attached to container/goal
+  dailyTargetMinutes?: number; // Optional velocity target: minutes per day committed to this goal
   isDraft?: boolean;         // Creation / draft state
   isDeleted?: boolean;       // Soft-deleted status (strikethrough)
   deletedAt?: string;
@@ -73,6 +74,7 @@ export interface ContainerMetrics {
   totalAllocatedMinutes: number;
   totalTimeSpentSeconds: number;
   totalDelaySeconds: number;
+  totalRemainingMinutes: number;
   completionPercentage: number;
   childContainersCount: number;
   indicator: ContainerIndicator;
