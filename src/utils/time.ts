@@ -1,4 +1,4 @@
-import { TaskEntity } from '../types';
+import { TaskEntity, ContainerEntity } from '../types';
 
 /**
  * Calculates the exact total seconds spent on a task based on its intervals.
@@ -298,6 +298,268 @@ export function calculateGoalETA(
     isTargetSet: true,
     daysNeeded: daysToAdd,
     remainingMinutes,
+    etaDate: eta,
+    formattedNumericDate: `${dd} ${mm} ${yyyy}`,
+    formattedDisplayDate: `${dd} ${monthStr} ${yyyy}`,
+    isCompleted: false,
+    daysRemainingLabel,
+    hasNoActions: false,
+  };
+}
+
+/**
+ * Resolves effective velocity for a container:
+ * Checks container itself first. If not set, walks up parent chain until finding an ancestor with velocity.
+ */
+export function getEffectiveVelocity(
+  containerId: string,
+  containers: Record<string, ContainerEntity>
+): {
+  dailyTargetMinutes: number;
+  isInherited: boolean;
+  sourceContainerId: string | null;
+  sourceContainerTitle?: string;
+} {
+  const current = containers[containerId];
+  if (!current) {
+    return { dailyTargetMinutes: 0, isInherited: false, sourceContainerId: null };
+  }
+
+  // Directly set on this container
+  if (typeof current.dailyTargetMinutes === 'number' && current.dailyTargetMinutes > 0) {
+    return {
+      dailyTargetMinutes: current.dailyTargetMinutes,
+      isInherited: false,
+      sourceContainerId: current.id,
+      sourceContainerTitle: current.title,
+    };
+  }
+
+  // Walk up ancestor chain
+  let parentId = current.parentId;
+  while (parentId && containers[parentId]) {
+    const parent = containers[parentId];
+    if (typeof parent.dailyTargetMinutes === 'number' && parent.dailyTargetMinutes > 0) {
+      return {
+        dailyTargetMinutes: parent.dailyTargetMinutes,
+        isInherited: true,
+        sourceContainerId: parent.id,
+        sourceContainerTitle: parent.title,
+      };
+    }
+    parentId = parent.parentId;
+  }
+
+  return { dailyTargetMinutes: 0, isInherited: false, sourceContainerId: null };
+}
+
+/**
+ * Calculates hierarchical ETA for a container taking into account:
+ * 1. Velocity inheritance (subgoals without velocity inherit from ancestor)
+ * 2. Multi-stream execution (subgoals with custom velocity run on their own stream;
+ *    parent completion date is the max of all stream dates)
+ */
+export function calculateHierarchicalGoalETA(
+  container: ContainerEntity,
+  containers: Record<string, ContainerEntity>,
+  tasks: Record<string, TaskEntity>,
+  nowMs: number = Date.now()
+): {
+  isTargetSet: boolean;
+  isInherited: boolean;
+  sourceContainerTitle?: string;
+  effectiveDailyTargetMinutes: number;
+  daysNeeded: number;
+  remainingMinutes: number;
+  etaDate: Date | null;
+  formattedNumericDate: string;
+  formattedDisplayDate: string;
+  isCompleted: boolean;
+  daysRemainingLabel: string;
+  hasNoActions: boolean;
+} {
+  const effVel = getEffectiveVelocity(container.id, containers);
+
+  // Helper to gather all non-deleted descendant containers
+  const getDescendantContainerIds = (rootId: string): string[] => {
+    const ids: string[] = [rootId];
+    const queue = [rootId];
+    while (queue.length > 0) {
+      const curId = queue.shift()!;
+      for (const c of Object.values(containers)) {
+        if (c.parentId === curId && !c.isDeleted) {
+          ids.push(c.id);
+          queue.push(c.id);
+        }
+      }
+    }
+    return ids;
+  };
+
+  const descendantIds = new Set(getDescendantContainerIds(container.id));
+  const descTasks = Object.values(tasks).filter(
+    (t) => t.parentId && descendantIds.has(t.parentId) && !t.isDeleted
+  );
+
+  const totalTasks = descTasks.length;
+  const completedTasks = descTasks.filter((t) => t.state === 'Completed').length;
+  const isCompleted = totalTasks > 0 && completedTasks === totalTasks;
+
+  const totalAllocatedMinutes = descTasks.reduce(
+    (acc, t) => acc + (t.allocatedMinutes || 0),
+    0
+  );
+
+  const hasNoActions = totalTasks === 0 || totalAllocatedMinutes === 0;
+
+  if (isCompleted) {
+    const today = new Date();
+    const dd = String(today.getDate()).padStart(2, '0');
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const yyyy = String(today.getFullYear());
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthStr = monthNames[today.getMonth()] || mm;
+
+    return {
+      isTargetSet: effVel.dailyTargetMinutes > 0,
+      isInherited: effVel.isInherited,
+      sourceContainerTitle: effVel.sourceContainerTitle,
+      effectiveDailyTargetMinutes: effVel.dailyTargetMinutes,
+      daysNeeded: 0,
+      remainingMinutes: 0,
+      etaDate: today,
+      formattedNumericDate: `${dd} ${mm} ${yyyy}`,
+      formattedDisplayDate: `${dd} ${monthStr} ${yyyy}`,
+      isCompleted: true,
+      daysRemainingLabel: 'Goal Completed',
+      hasNoActions: false,
+    };
+  }
+
+  if (effVel.dailyTargetMinutes <= 0) {
+    return {
+      isTargetSet: false,
+      isInherited: false,
+      sourceContainerTitle: undefined,
+      effectiveDailyTargetMinutes: 0,
+      daysNeeded: 0,
+      remainingMinutes: 0,
+      etaDate: null,
+      formattedNumericDate: '',
+      formattedDisplayDate: '',
+      isCompleted: false,
+      daysRemainingLabel: '',
+      hasNoActions,
+    };
+  }
+
+  if (hasNoActions) {
+    return {
+      isTargetSet: true,
+      isInherited: effVel.isInherited,
+      sourceContainerTitle: effVel.sourceContainerTitle,
+      effectiveDailyTargetMinutes: effVel.dailyTargetMinutes,
+      daysNeeded: 0,
+      remainingMinutes: 0,
+      etaDate: null,
+      formattedNumericDate: '',
+      formattedDisplayDate: '—',
+      isCompleted: false,
+      daysRemainingLabel: totalTasks === 0 ? 'No actions added' : 'No time allocated',
+      hasNoActions: true,
+    };
+  }
+
+  // Partition incomplete tasks into velocity streams:
+  // Stream 1: Container's own stream (tasks whose nearest velocity ancestor is container or higher)
+  // Stream 2..N: Subgoal streams (tasks under a descendant container that has its own explicit velocity)
+  let parentStreamRemainingMinutes = 0;
+  const subgoalStreams: Record<string, { velocity: number; remainingMinutes: number }> = {};
+
+  for (const t of descTasks) {
+    if (t.state === 'Completed') continue;
+
+    const delayInfo = computeTaskDelay(t, nowMs);
+    const remMin = delayInfo.remainingSeconds / 60;
+    if (remMin <= 0) continue;
+
+    // Find the velocity source for this task's container
+    let curContainerId: string | null = t.parentId;
+    let streamOwnerId: string | null = null;
+    let streamVelocity = 0;
+
+    while (curContainerId && descendantIds.has(curContainerId)) {
+      const targetContainer: ContainerEntity | undefined = containers[curContainerId];
+      if (!targetContainer) break;
+      if (typeof targetContainer.dailyTargetMinutes === 'number' && targetContainer.dailyTargetMinutes > 0) {
+        streamOwnerId = targetContainer.id;
+        streamVelocity = targetContainer.dailyTargetMinutes;
+        break;
+      }
+      if (curContainerId === container.id) break;
+      curContainerId = targetContainer.parentId;
+    }
+
+    if (streamOwnerId && streamOwnerId !== container.id) {
+      // Belongs to a subgoal with its own custom velocity
+      if (!subgoalStreams[streamOwnerId]) {
+        subgoalStreams[streamOwnerId] = { velocity: streamVelocity, remainingMinutes: 0 };
+      }
+      subgoalStreams[streamOwnerId].remainingMinutes += remMin;
+    } else {
+      // Inherits this container's velocity
+      parentStreamRemainingMinutes += remMin;
+    }
+  }
+
+  // Total remaining minutes across all streams
+  let totalRemainingMinutes = parentStreamRemainingMinutes;
+  for (const s of Object.values(subgoalStreams)) {
+    totalRemainingMinutes += s.remainingMinutes;
+  }
+
+  // Calculate completion date for each stream, taking the latest (critical path)
+  let maxDaysToAdd = 0;
+
+  // Stream for container's shared velocity
+  if (parentStreamRemainingMinutes > 0) {
+    const fracDays = parentStreamRemainingMinutes / effVel.dailyTargetMinutes;
+    const daysToAdd = Math.max(0, Math.ceil(fracDays) - 1);
+    if (daysToAdd > maxDaysToAdd) maxDaysToAdd = daysToAdd;
+  }
+
+  // Subgoal streams with their own velocity
+  for (const s of Object.values(subgoalStreams)) {
+    if (s.remainingMinutes > 0 && s.velocity > 0) {
+      const fracDays = s.remainingMinutes / s.velocity;
+      const daysToAdd = Math.max(0, Math.ceil(fracDays) - 1);
+      if (daysToAdd > maxDaysToAdd) maxDaysToAdd = daysToAdd;
+    }
+  }
+
+  const eta = new Date();
+  eta.setDate(eta.getDate() + maxDaysToAdd);
+
+  const dd = String(eta.getDate()).padStart(2, '0');
+  const mm = String(eta.getMonth() + 1).padStart(2, '0');
+  const yyyy = String(eta.getFullYear());
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthStr = monthNames[eta.getMonth()] || mm;
+
+  const daysRemainingLabel =
+    maxDaysToAdd === 0
+      ? 'Today'
+      : maxDaysToAdd === 1
+      ? '1 day remaining'
+      : `${maxDaysToAdd} days remaining`;
+
+  return {
+    isTargetSet: true,
+    isInherited: effVel.isInherited,
+    sourceContainerTitle: effVel.sourceContainerTitle,
+    effectiveDailyTargetMinutes: effVel.dailyTargetMinutes,
+    daysNeeded: maxDaysToAdd,
+    remainingMinutes: totalRemainingMinutes,
     etaDate: eta,
     formattedNumericDate: `${dd} ${mm} ${yyyy}`,
     formattedDisplayDate: `${dd} ${monthStr} ${yyyy}`,

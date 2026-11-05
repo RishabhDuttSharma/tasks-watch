@@ -30,6 +30,8 @@ import {
   computeTaskTimeSpent,
   computeTaskDelay,
   calculateGoalETA,
+  calculateHierarchicalGoalETA,
+  getEffectiveVelocity,
 } from '../utils/time';
 
 interface ContainerDetailProps {
@@ -105,7 +107,8 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
     setIsEditingVelocity(false);
     setEditedTitle(container.title);
     setEditedDesc(container.description);
-    const target = container.dailyTargetMinutes || 0;
+    const effective = getEffectiveVelocity(container.id, containers);
+    const target = container.dailyTargetMinutes || effective.dailyTargetMinutes || 0;
     setVelocityHours(Math.floor(target / 60));
     setVelocityMinutes(target % 60);
     setDraftVelocityHours(Math.floor(target / 60));
@@ -223,15 +226,12 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
 
   const isDelayed = metrics.totalDelaySeconds > 0;
 
-  // Goal Velocity & Projected Completion Date (ETA)
-  const etaInfo = calculateGoalETA(
-    metrics.totalAllocatedMinutes,
-    metrics.totalTimeSpentSeconds,
-    metrics.totalDelaySeconds,
-    container.dailyTargetMinutes,
-    metrics.totalTasks,
-    metrics.completedTasks,
-    metrics.totalRemainingMinutes
+  // Goal Velocity & Projected Completion Date (ETA) with hierarchical inheritance & multi-stream calculation
+  const etaInfo = calculateHierarchicalGoalETA(
+    container,
+    containers,
+    tasks,
+    now
   );
 
   return (
@@ -657,7 +657,12 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
 
             {/* Content: Edit View OR Single Date ETA View OR Set Velocity Prompt */}
             {isEditingVelocity ? (
-              <div className="space-y-3 pt-1">
+              <div className="space-y-2.5 pt-1">
+                {etaInfo.isInherited && (
+                  <div className="text-[10px] text-slate-400">
+                    Inheriting from <span className="text-slate-300 font-medium">"{etaInfo.sourceContainerTitle || 'Parent'}"</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
                   <div className="flex-1 flex items-center justify-between bg-slate-950 border border-slate-700 focus-within:border-blue-500 rounded-lg px-2.5 py-1.5">
                     <input
@@ -699,7 +704,7 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
                     <button
                       type="button"
                       onClick={() => {
-                        const cur = container.dailyTargetMinutes || 0;
+                        const cur = container.dailyTargetMinutes || etaInfo.effectiveDailyTargetMinutes || 0;
                         setVelocityHours(Math.floor(cur / 60));
                         setVelocityMinutes(cur % 60);
                         setIsEditingVelocity(false);
@@ -715,8 +720,9 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
                       type="button"
                       onClick={handleClearVelocity}
                       className="text-[11px] text-red-400 hover:underline cursor-pointer"
+                      title={etaInfo.isInherited ? 'Revert to parent inherited velocity' : 'Clear velocity target'}
                     >
-                      Clear
+                      {etaInfo.sourceContainerTitle ? 'Reset to Inherited' : 'Clear'}
                     </button>
                   ) : null}
                 </div>
@@ -765,9 +771,9 @@ export const ContainerDetail: React.FC<ContainerDetailProps> = ({ container }) =
             <div className="pt-2.5 text-[11px] text-slate-400 flex items-center justify-between">
               <span>{etaInfo.daysRemainingLabel}</span>
               <span>
-                Velocity:{' '}
+                {etaInfo.isInherited ? 'Inherited: ' : 'Set: '}
                 {(() => {
-                  const target = container.dailyTargetMinutes || 0;
+                  const target = etaInfo.effectiveDailyTargetMinutes || 0;
                   const h = Math.floor(target / 60);
                   const m = target % 60;
                   if (h > 0 && m === 0) return `${h}h / day`;
